@@ -1,0 +1,187 @@
+"""
+MCP Server for Capella Integration
+This exposes Capella functionality to Claude Desktop
+"""
+
+from mcp.server import Server
+from mcp.types import Tool, TextContent
+from py4j.java_gateway import JavaGateway, GatewayParameters
+import mcp.server.stdio
+import asyncio
+
+import sys
+
+# Initialize MCP Server
+app = Server("capella-mcp")
+
+# Connect to Java Gateway (will be initialized in main)
+gateway = None
+hands = None
+
+@app.list_tools()
+async def list_tools() -> list[Tool]:
+    """List available Capella tools"""
+    return [
+        Tool(
+            name="create_logical_component",
+            description="Create a new logical component in the active Capella model (LAB layer)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the logical component to create"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="create_physical_component",
+            description="Create a new physical component in the active Capella model (PAB layer). Requires an open session.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the new physical component"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="open_session",
+            description="Open a specific Capella project (session) by name. Use this to switch between active models.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the project in the Capella Project Explorer (e.g., 'Library')"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="create_project",
+            description="Create a new Capella project with default settings (System Engineering, Operational Analysis, Physical Architecture enabled).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the new project to create."
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="refresh_diagrams",
+            description="Force refresh all open diagrams in Capella to show recent changes",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        ),
+        Tool(
+            name="get_model_info",
+            description="Get information about the current Capella model and active sessions",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        ),
+        Tool(
+            name="ping",
+            description="Test connection to Capella Hands Gateway",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        )
+    ]
+
+@app.call_tool()
+async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    """Execute Capella operations"""
+    
+    if hands is None:
+        return [TextContent(
+            type="text",
+            text="ERROR: Not connected to Capella. Make sure the Eclipse plugin is running."
+        )]
+    
+    try:
+        if name == "ping":
+            result = hands.ping()
+            return [TextContent(type="text", text=f"{result}")]
+        
+        elif name == "create_logical_component":
+            component_name = arguments.get("name")
+            result = hands.createLogicalComponent(component_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "create_physical_component":
+            component_name = arguments.get("name")
+            result = hands.createPhysicalComponent(component_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "open_session":
+            project_name = arguments.get("name")
+            result = hands.openSession(project_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "create_project":
+            project_name = arguments.get("name")
+            result = hands.createCapellaProject(project_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "refresh_diagrams":
+            result = hands.refreshOpenDiagrams()
+            return [TextContent(type="text", text=f"{result}")]
+        
+        elif name == "get_model_info":
+            result = hands.getModelInfo()
+            return [TextContent(type="text", text=f"{result}")]
+        
+        else:
+            return [TextContent(type="text", text=f"Unknown tool: {name}")]
+    
+    except Exception as e:
+        return [TextContent(type="text", text=f"ERROR: {str(e)}")]
+
+async def main():
+    """Main entry point"""
+    global gateway, hands
+    
+    print("[MCP SERVER] Starting...", file=sys.stderr)
+    print("[MCP SERVER] Connecting to Capella Hands...", file=sys.stderr)
+    
+    try:
+        # Connect to Java Gateway
+        gateway = JavaGateway(gateway_parameters=GatewayParameters(port=25333))
+        hands = gateway.entry_point
+        
+        # Test connection
+        response = hands.ping()
+        print(f"[MCP SERVER] Connected! Response: {response}", file=sys.stderr)
+        
+        # Run MCP server
+        async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
+            await app.run(
+                read_stream,
+                write_stream,
+                app.create_initialization_options()
+            )
+    
+    except Exception as e:
+        print(f"[MCP SERVER] Failed to connect: {e}", file=sys.stderr)
+        print("\nMake sure:", file=sys.stderr)
+        print("1. Eclipse plugin is running", file=sys.stderr)
+        print("2. Console shows 'Gateway Server Started on Port 25333'", file=sys.stderr)
+
+if __name__ == "__main__":
+    asyncio.run(main())

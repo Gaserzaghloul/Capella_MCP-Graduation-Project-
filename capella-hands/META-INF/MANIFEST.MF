@@ -1,0 +1,30 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: Capella MCP Hands
+Bundle-SymbolicName: org.capella.mcp.hands;singleton:=true
+Bundle-Version: 1.0.0.qualifier
+Bundle-Activator: org.capella.mcp.hands.Activator
+Require-Bundle: org.eclipse.ui,
+ org.eclipse.core.runtime,
+ org.polarsys.capella.core.data.gen,
+ org.polarsys.capella.core.model.handler,
+ org.polarsys.capella.common.helpers,
+ org.polarsys.capella.common.ef,
+ org.eclipse.sirius,
+ org.eclipse.sirius.common,
+ org.eclipse.sirius.ui,
+ org.eclipse.sirius.diagram,
+ org.polarsys.capella.core.sirius.analysis,
+ org.eclipse.emf.transaction,
+ org.eclipse.emf.ecore,
+ org.eclipse.emf.common,
+ org.polarsys.capella.core.platform.sirius.ui.project,
+ org.polarsys.capella.common.tools.report
+Bundle-RequiredExecutionEnvironment: JavaSE-16
+Automatic-Module-Name: org.capella.mcp.hands
+Bundle-ActivationPolicy: lazy
+Bundle-ClassPath: lib/py4j-0.10.9.7.jar,
+ .
+Import-Package: org.osgi.framework,
+ org.eclipse.emf.ecore.resource
+
