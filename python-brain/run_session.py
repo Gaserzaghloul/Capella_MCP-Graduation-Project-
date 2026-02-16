@@ -19,6 +19,7 @@ def run_interactive_session():
             print("Options:")
             print("  [name]      -> Open existing project (e.g., 'Library')")
             print("  new:[name]  -> Create NEW project (e.g., 'new:MyProject')")
+            print("  lab:[name]  -> Create NEW LAB Diagram (e.g., 'lab:MyDiagram')")
             print("  q           -> Quit")
             print("-" * 40)
             
@@ -40,7 +41,18 @@ def run_interactive_session():
                 print(f"\n🏗️ Attempting to CREATE project '{project_name}'...")
                 result = hands.createCapellaProject(project_name)
                 print(f"Result: {result}")
-                
+            
+            elif user_input.lower().startswith("lab:"):
+                # Diagram Creation Mode
+                diagram_name = user_input[4:].strip()
+                if not diagram_name:
+                     print("❌ Error: Please specify a diagram name (e.g., lab:MySystem)")
+                     continue
+
+                print(f"\n📊 Attempting to CREATE LAB diagram '{diagram_name}'...")
+                result = hands.createLogicalArchitectureBlank(diagram_name)
+                print(f"Result: {result}")
+
             else:
                 # Open Mode
                 project_name = user_input

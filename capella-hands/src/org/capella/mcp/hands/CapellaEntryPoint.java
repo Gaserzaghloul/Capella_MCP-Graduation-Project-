@@ -326,6 +326,12 @@ public class CapellaEntryPoint {
      * @param projectName Name of the new project
      * @return Status message
      */
+    /**
+     * Create a new Capella Project
+     * 
+     * @param projectName Name of the new project
+     * @return Status message
+     */
     public String createCapellaProject(String projectName) {
         System.out.println("[JAVA] 🏗️ Creating new Capella Project: " + projectName);
         try {
@@ -361,6 +367,205 @@ public class CapellaEntryPoint {
                 } catch (Exception e) {
                     e.printStackTrace();
                     result[0] = "ERROR: Failed to create project: " + e.getMessage();
+                }
+            });
+
+            return result[0];
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    /**
+     * Create a new Logical Architecture Blank (LAB) diagram.
+     * 
+     * @param diagramName Name of the new diagram
+     * @return Status message
+     */
+    public String createLogicalArchitectureBlank(String diagramName) {
+        System.out.println("[JAVA] 📊 Creating LAB Diagram: " + diagramName);
+        try {
+            final Session session = getActiveSession();
+            if (session == null) {
+                return "ERROR: No active session.";
+            }
+
+            final String[] result = new String[1];
+
+            // Run in UI thread for safety with Sirius
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    // 1. Find Logical Architecture Root
+                    LogicalArchitecture la = null;
+                    Project project = null;
+
+                    // Locate LA using the same logic as createLogicalComponent
+                    for (org.eclipse.emf.ecore.resource.Resource resource : session.getSemanticResources()) {
+                        for (EObject content : resource.getContents()) {
+                            if (content instanceof Project) {
+                                project = (Project) content;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (project != null) {
+                        for (ModelRoot model : project.getOwnedModelRoots()) {
+                            if (model instanceof SystemEngineering) {
+                                for (org.polarsys.capella.core.data.capellacore.ModellingArchitecture root : ((SystemEngineering) model)
+                                        .getOwnedArchitectures()) {
+                                    if (root instanceof LogicalArchitecture) {
+                                        la = (LogicalArchitecture) root;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (la == null) {
+                        result[0] = "ERROR: Could not find Logical Architecture root.";
+                        return;
+                    }
+
+                    // 2. Determine the correct semantic root for the LAB diagram
+                    // The LAB diagram usually expects a LogicalComponentPkg or LogicalComponent
+                    EObject targetRoot = la;
+                    if (la.getOwnedLogicalComponentPkg() != null) {
+                        targetRoot = la.getOwnedLogicalComponentPkg();
+                        System.out.println("[JAVA] 🎯 Using LogicalComponentPkg as target root: " + targetRoot);
+                    } else {
+                        System.out.println("[JAVA] ⚠️ LogicalComponentPkg not found, using LogicalArchitecture root.");
+                    }
+
+                    // 2. Find the Description
+                    org.eclipse.sirius.viewpoint.description.RepresentationDescription labDescription = null;
+                    Collection<org.eclipse.sirius.viewpoint.description.RepresentationDescription> descriptions = DialectManager.INSTANCE
+                            .getAvailableRepresentationDescriptions(session.getSelectedViewpoints(false), targetRoot);
+
+                    System.out.println("[JAVA] 🔎 Available Representations for " + la.getName() + ":");
+                    for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
+                        System.out.println(
+                                "[JAVA]    - Name: '" + desc.getName() + "', Label: '" + desc.getLabel() + "'");
+
+                        // "Logical Architecture Blank" is the standard name
+                        if ("Logical Architecture Blank".equals(desc.getName())
+                                || "Logical Architecture Blank".equals(desc.getLabel())) {
+                            labDescription = desc;
+                        }
+                    }
+
+                    if (labDescription == null) {
+                        // Diagnostic: Check all viewpoints
+                        System.out.println("[JAVA] 🔎 Checking all registered viewpoints for LAB description...");
+                        for (org.eclipse.sirius.viewpoint.description.Viewpoint vp : org.eclipse.sirius.business.api.componentization.ViewpointRegistry
+                                .getInstance().getViewpoints()) {
+                            System.out.println("[JAVA]    - Viewpoint: " + vp.getName());
+                            if ("Logical Architecture".equals(vp.getName())) {
+                                for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : vp
+                                        .getOwnedRepresentations()) {
+                                    System.out.println("[JAVA]        * Representation: " + desc.getName() + " (Label: "
+                                            + desc.getLabel() + ")");
+                                    if ("Logical Architecture Blank".equals(desc.getName())
+                                            || "Logical Architecture Blank".equals(desc.getLabel())) {
+                                        System.out.println(
+                                                "[JAVA] ✨ Found LAB description in registry but it was not 'available' for the target root.");
+                                        labDescription = desc;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (labDescription == null) {
+                        // Try to activate the viewpoint if missing
+                        System.out.println(
+                                "[JAVA] ⚠️ LAB not found. Attempting to activate 'Logical Architecture' viewpoint...");
+
+                        org.eclipse.sirius.viewpoint.description.Viewpoint logicalViewpoint = null;
+                        for (org.eclipse.sirius.viewpoint.description.Viewpoint vp : org.eclipse.sirius.business.api.componentization.ViewpointRegistry
+                                .getInstance().getViewpoints()) {
+                            if ("Logical Architecture".equals(vp.getName())) {
+                                logicalViewpoint = vp;
+                                break;
+                            }
+                        }
+
+                        if (logicalViewpoint != null) {
+                            // Use ViewpointSelectionCallback to activate
+                            org.eclipse.sirius.ui.business.api.viewpoint.ViewpointSelectionCallback callback = new org.eclipse.sirius.ui.business.api.viewpoint.ViewpointSelectionCallback();
+                            callback.selectViewpoint(logicalViewpoint, session,
+                                    new org.eclipse.core.runtime.NullProgressMonitor());
+
+                            System.out.println("[JAVA] ✅ Activated 'Logical Architecture' viewpoint.");
+
+                            // Retry search with specific target root
+                            descriptions = DialectManager.INSTANCE
+                                    .getAvailableRepresentationDescriptions(session.getSelectedViewpoints(false),
+                                            targetRoot);
+                            for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
+                                if ("Logical Architecture Blank".equals(desc.getName())
+                                        || "Logical Architecture Blank".equals(desc.getLabel())) {
+                                    labDescription = desc;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (labDescription == null) {
+                        result[0] = "ERROR: Could not find 'Logical Architecture Blank' description. Check Eclipse console for detailed available designs.";
+                        return;
+                    }
+
+                    // 3. Create Representation
+                    final org.eclipse.sirius.viewpoint.description.RepresentationDescription finalDesc = labDescription;
+                    final EObject finalRoot = targetRoot;
+                    final DRepresentation[] representationResult = new DRepresentation[1];
+
+                    System.out.println("[JAVA] 💾 Executing diagram creation inside transaction...");
+                    org.polarsys.capella.common.ef.ExecutionManager executionManager = org.polarsys.capella.common.ef.ExecutionManagerRegistry
+                            .getInstance().getExecutionManager(session.getTransactionalEditingDomain());
+
+                    executionManager.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
+                        @Override
+                        public void run() {
+                            representationResult[0] = DialectManager.INSTANCE.createRepresentation(diagramName,
+                                    finalRoot,
+                                    finalDesc, session, new org.eclipse.core.runtime.NullProgressMonitor());
+
+                            if (representationResult[0] != null) {
+                                System.out.println("[JAVA] ✅ Diagram created. Refreshing and saving...");
+                                DialectManager.INSTANCE.refresh(representationResult[0],
+                                        new org.eclipse.core.runtime.NullProgressMonitor());
+                                try {
+                                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                                } catch (Exception e) {
+                                    System.err.println(
+                                            "[JAVA] ❌ Error saving session inside transaction: " + e.getMessage());
+                                }
+                            }
+                        }
+
+                        @Override
+                        public boolean isReadOnly() {
+                            return false;
+                        }
+                    });
+
+                    DRepresentation representation = representationResult[0];
+
+                    if (representation != null) {
+                        result[0] = "SUCCESS: Created diagram '" + representation.getName() + "'";
+                    } else {
+                        result[0] = "ERROR: Representation creation returned null (possibly description mismatch).";
+                    }
+
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
                 }
             });
 
