@@ -101,6 +101,20 @@ async def list_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="create_pab_diagram",
+            description="Create a new Physical Architecture Blank (PAB) diagram in the active Capella project.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the new diagram"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
             name="get_model_info",
             description="Get information about the current Capella model and active sessions",
             inputSchema={
@@ -164,6 +178,11 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         elif name == "create_lab_diagram":
             diagram_name = arguments.get("name")
             result = hands.createLogicalArchitectureBlank(diagram_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_pab_diagram":
+            diagram_name = arguments.get("name")
+            result = hands.createPhysicalArchitectureBlank(diagram_name)
             return [TextContent(type="text", text=f"{result}")]
         
         else:

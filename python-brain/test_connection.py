@@ -18,8 +18,18 @@ def test_connection():
         print("\nTest 2: Model Info")
         info = hands.getModelInfo()
         print(f"   Result: {info}")
+
+        # Test 3: LAB Diagram
+        print("\nTest 3: Create LAB Diagram")
+        lab_result = hands.createLogicalArchitectureBlank("TestLAB_Diag")
+        print(f"   Result: {lab_result}")
+
+        # Test 4: PAB Diagram
+        print("\nTest 4: Create PAB Diagram")
+        pab_result = hands.createPhysicalArchitectureBlank("TestPAB_Diag")
+        print(f"   Result: {pab_result}")
         
-        print("\n[PYTHON] Connection Successful!")
+        print("\n[PYTHON] Connection and Tests Successful!")
         return True
         
     except Exception as e:

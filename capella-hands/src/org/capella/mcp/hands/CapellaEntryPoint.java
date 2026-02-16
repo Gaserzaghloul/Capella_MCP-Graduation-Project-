@@ -576,4 +576,197 @@ public class CapellaEntryPoint {
             return "ERROR: " + e.getMessage();
         }
     }
+
+    /**
+     * Create a new Physical Architecture Blank (PAB) diagram.
+     * 
+     * @param diagramName Name of the new diagram
+     * @return Status message
+     */
+    public String createPhysicalArchitectureBlank(String diagramName) {
+        System.out.println("[JAVA] 📊 Creating PAB Diagram: " + diagramName);
+        try {
+            final Session session = getActiveSession();
+            if (session == null) {
+                return "ERROR: No active session.";
+            }
+
+            final String[] result = new String[1];
+
+            // Run in UI thread for safety with Sirius
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    // 1. Find Physical Architecture Root
+                    PhysicalArchitecture pa = null;
+                    Project project = null;
+
+                    for (org.eclipse.emf.ecore.resource.Resource resource : session.getSemanticResources()) {
+                        for (EObject content : resource.getContents()) {
+                            if (content instanceof Project) {
+                                project = (Project) content;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (project != null) {
+                        for (ModelRoot model : project.getOwnedModelRoots()) {
+                            if (model instanceof SystemEngineering) {
+                                for (org.polarsys.capella.core.data.capellacore.ModellingArchitecture root : ((SystemEngineering) model)
+                                        .getOwnedArchitectures()) {
+                                    if (root instanceof PhysicalArchitecture) {
+                                        pa = (PhysicalArchitecture) root;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (pa == null) {
+                        result[0] = "ERROR: Could not find Physical Architecture root.";
+                        return;
+                    }
+
+                    // 2. Determine the correct semantic root for the PAB diagram
+                    // The PAB diagram usually expects a PhysicalComponentPkg or PhysicalComponent
+                    EObject targetRoot = pa;
+                    if (pa.getOwnedPhysicalComponentPkg() != null) {
+                        targetRoot = pa.getOwnedPhysicalComponentPkg();
+                        System.out.println("[JAVA] 🎯 Using PhysicalComponentPkg as target root: " + targetRoot);
+                    } else {
+                        System.out
+                                .println("[JAVA] ⚠️ PhysicalComponentPkg not found, using PhysicalArchitecture root.");
+                    }
+
+                    // 3. Find the Description
+                    org.eclipse.sirius.viewpoint.description.RepresentationDescription pabDescription = null;
+                    Collection<org.eclipse.sirius.viewpoint.description.RepresentationDescription> descriptions = DialectManager.INSTANCE
+                            .getAvailableRepresentationDescriptions(session.getSelectedViewpoints(false), targetRoot);
+
+                    System.out.println("[JAVA] 🔎 Available Representations for " + pa.getName() + ":");
+                    for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
+                        System.out.println(
+                                "[JAVA]    - Name: '" + desc.getName() + "', Label: '" + desc.getLabel() + "'");
+
+                        if ("Physical Architecture Blank".equals(desc.getName())
+                                || "Physical Architecture Blank".equals(desc.getLabel())) {
+                            pabDescription = desc;
+                        }
+                    }
+
+                    if (pabDescription == null) {
+                        // Diagnostic: Check all viewpoints
+                        System.out.println("[JAVA] 🔎 Checking all registered viewpoints for PAB description...");
+                        for (org.eclipse.sirius.viewpoint.description.Viewpoint vp : org.eclipse.sirius.business.api.componentization.ViewpointRegistry
+                                .getInstance().getViewpoints()) {
+                            if ("Physical Architecture".equals(vp.getName())) {
+                                for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : vp
+                                        .getOwnedRepresentations()) {
+                                    if ("Physical Architecture Blank".equals(desc.getName())
+                                            || "Physical Architecture Blank".equals(desc.getLabel())) {
+                                        System.out.println(
+                                                "[JAVA] ✨ Found PAB description in registry but it was not 'available' for the target root.");
+                                        pabDescription = desc;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (pabDescription == null) {
+                        // Try to activate the viewpoint if missing
+                        System.out.println(
+                                "[JAVA] ⚠️ PAB not found. Attempting to activate 'Physical Architecture' viewpoint...");
+
+                        org.eclipse.sirius.viewpoint.description.Viewpoint physicalViewpoint = null;
+                        for (org.eclipse.sirius.viewpoint.description.Viewpoint vp : org.eclipse.sirius.business.api.componentization.ViewpointRegistry
+                                .getInstance().getViewpoints()) {
+                            if ("Physical Architecture".equals(vp.getName())) {
+                                physicalViewpoint = vp;
+                                break;
+                            }
+                        }
+
+                        if (physicalViewpoint != null) {
+                            org.eclipse.sirius.ui.business.api.viewpoint.ViewpointSelectionCallback callback = new org.eclipse.sirius.ui.business.api.viewpoint.ViewpointSelectionCallback();
+                            callback.selectViewpoint(physicalViewpoint, session,
+                                    new org.eclipse.core.runtime.NullProgressMonitor());
+
+                            System.out.println("[JAVA] ✅ Activated 'Physical Architecture' viewpoint.");
+
+                            descriptions = DialectManager.INSTANCE
+                                    .getAvailableRepresentationDescriptions(session.getSelectedViewpoints(false),
+                                            targetRoot);
+                            for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
+                                if ("Physical Architecture Blank".equals(desc.getName())
+                                        || "Physical Architecture Blank".equals(desc.getLabel())) {
+                                    pabDescription = desc;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (pabDescription == null) {
+                        result[0] = "ERROR: Could not find 'Physical Architecture Blank' description.";
+                        return;
+                    }
+
+                    // 4. Create Representation
+                    final org.eclipse.sirius.viewpoint.description.RepresentationDescription finalDesc = pabDescription;
+                    final EObject finalRoot = targetRoot;
+                    final DRepresentation[] representationResult = new DRepresentation[1];
+
+                    System.out.println("[JAVA] 💾 Executing diagram creation inside transaction...");
+                    org.polarsys.capella.common.ef.ExecutionManager executionManager = org.polarsys.capella.common.ef.ExecutionManagerRegistry
+                            .getInstance().getExecutionManager(session.getTransactionalEditingDomain());
+
+                    executionManager.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
+                        @Override
+                        public void run() {
+                            representationResult[0] = DialectManager.INSTANCE.createRepresentation(diagramName,
+                                    finalRoot,
+                                    finalDesc, session, new org.eclipse.core.runtime.NullProgressMonitor());
+
+                            if (representationResult[0] != null) {
+                                System.out.println("[JAVA] ✅ Diagram created. Refreshing and saving...");
+                                DialectManager.INSTANCE.refresh(representationResult[0],
+                                        new org.eclipse.core.runtime.NullProgressMonitor());
+                                try {
+                                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                                } catch (Exception e) {
+                                    System.err.println(
+                                            "[JAVA] ❌ Error saving session inside transaction: " + e.getMessage());
+                                }
+                            }
+                        }
+
+                        @Override
+                        public boolean isReadOnly() {
+                            return false;
+                        }
+                    });
+
+                    DRepresentation representation = representationResult[0];
+
+                    if (representation != null) {
+                        result[0] = "SUCCESS: Created diagram '" + representation.getName() + "'";
+                    } else {
+                        result[0] = "ERROR: Representation creation returned null.";
+                    }
+
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+
+            return result[0];
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            return "ERROR: " + e.getMessage();
+        }
+    }
 }
