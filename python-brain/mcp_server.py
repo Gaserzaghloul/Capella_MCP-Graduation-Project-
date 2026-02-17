@@ -115,6 +115,24 @@ async def list_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="create_node_pc",
+            description="Create a new Node PC (Physical Component with NODE nature) in the active Capella project and visualize it on a diagram.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "diagram_name": {
+                        "type": "string",
+                        "description": "Name of the PAB diagram to add the Node PC to"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the new Node PC"
+                    }
+                },
+                "required": ["diagram_name", "name"]
+            }
+        ),
+        Tool(
             name="get_model_info",
             description="Get information about the current Capella model and active sessions",
             inputSchema={
@@ -136,16 +154,32 @@ async def list_tools() -> list[Tool]:
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     """Execute Capella operations"""
     
+    global gateway, hands
+    
+    # Allow ping to attempt reconnection if disconnected
+    if name == "ping":
+        try:
+            if hands is None:
+                # Try to connect
+                gateway = JavaGateway(gateway_parameters=GatewayParameters(port=25333))
+                hands = gateway.entry_point
+            
+            result = hands.ping()
+            return [TextContent(type="text", text=f"{result}")]
+        except Exception as e:
+            hands = None # Reset on failure
+            return [TextContent(type="text", text=f"Connection failed: {str(e)}\nPlease ensure Capella is running.")]
+
     if hands is None:
         return [TextContent(
             type="text",
-            text="ERROR: Not connected to Capella. Make sure the Eclipse plugin is running."
+            text="ERROR: Not connected to Capella. Make sure the Eclipse plugin is running and use the 'ping' tool to reconnect."
         )]
     
     try:
         if name == "ping":
-            result = hands.ping()
-            return [TextContent(type="text", text=f"{result}")]
+            # Already handled above
+            pass
         
         elif name == "create_logical_component":
             component_name = arguments.get("name")
@@ -184,6 +218,12 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             diagram_name = arguments.get("name")
             result = hands.createPhysicalArchitectureBlank(diagram_name)
             return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_node_pc":
+            diagram_name = arguments.get("diagram_name")
+            component_name = arguments.get("name")
+            result = hands.createNodePC(diagram_name, component_name)
+            return [TextContent(type="text", text=f"{result}")]
         
         else:
             return [TextContent(type="text", text=f"Unknown tool: {name}")]
@@ -206,20 +246,22 @@ async def main():
         # Test connection
         response = hands.ping()
         print(f"[MCP SERVER] Connected! Response: {response}", file=sys.stderr)
-        
-        # Run MCP server
+    
+    except Exception as e:
+        print(f"[MCP SERVER] WARNING: Failed to connect to Java Gateway: {e}", file=sys.stderr)
+        print("Server will start in disconnected mode.", file=sys.stderr)
+        print("Make sure Eclipse is running and try using the 'ping' tool to reconnect.", file=sys.stderr)
+
+    # Run MCP server regardless of connection status
+    try:
         async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
             await app.run(
                 read_stream,
                 write_stream,
                 app.create_initialization_options()
             )
-    
     except Exception as e:
-        print(f"[MCP SERVER] Failed to connect: {e}", file=sys.stderr)
-        print("\nMake sure:", file=sys.stderr)
-        print("1. Eclipse plugin is running", file=sys.stderr)
-        print("2. Console shows 'Gateway Server Started on Port 25333'", file=sys.stderr)
+        print(f"[MCP SERVER] FATAL: MCP Server crashed: {e}", file=sys.stderr)
 
 if __name__ == "__main__":
     asyncio.run(main())

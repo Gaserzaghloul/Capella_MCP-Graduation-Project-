@@ -75,6 +75,7 @@ public class CapellaEntryPoint {
                             org.polarsys.capella.core.data.pa.PhysicalComponent component = org.polarsys.capella.core.data.pa.PaFactory.eINSTANCE
                                     .createPhysicalComponent();
                             component.setName(name);
+                            component.setNature(org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR);
                             ModelHelper.getOrCreatePhysicalPkg(pa).getOwnedPhysicalComponents().add(component);
                             session.save(new NullProgressMonitor());
                         }
@@ -138,6 +139,79 @@ public class CapellaEntryPoint {
 
     public String createLogicalArchitectureBlank(String diagramName) {
         return createDiagram(diagramName, "Logical Architecture", "Logical Architecture Blank");
+    }
+
+    public String createNodePC(final String diagramName, final String name) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            org.polarsys.capella.common.ef.ExecutionManager em = org.polarsys.capella.common.ef.ExecutionManagerRegistry
+                    .getInstance()
+                    .getExecutionManager(session.getTransactionalEditingDomain());
+            em.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
+                @Override
+                public void run() {
+                    try {
+                        org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                .findProject(session);
+                        org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                .findPhysicalArchitecture(project);
+                        if (pa != null) {
+                            // 1. Create Semantic Element
+                            org.polarsys.capella.core.data.pa.PhysicalComponent component = org.polarsys.capella.core.data.pa.PaFactory.eINSTANCE
+                                    .createPhysicalComponent();
+                            component.setName(name);
+                            component.setNature(org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE);
+
+                            // Add to model
+                            org.polarsys.capella.core.data.pa.PhysicalComponentPkg pkg = ModelHelper
+                                    .getOrCreatePhysicalPkg(pa);
+                            pkg.getOwnedPhysicalComponents().add(component);
+
+                            // 2. Create Part (Capella requires Parts for components)
+                            // Note: getOrCreatePhysicalPkg might return a pkg, but we usually add to the
+                            // root pkg or a sub-pkg.
+                            // Standard Capella creates a Part for the Component as well.
+                            // The tool 'node.pc' in odesign creates a Part.
+
+                            // Actually, standard Capella behavior: when you create a PC, if it's in a Pkg,
+                            // it might not strictly NEED a Part if it's just a type, but on a PAB
+                            // (Architecture Blank), we usually visualize the PART (Property) or the
+                            // Component itself if it's a "Node"?
+                            // Looking at 'node.pc' tool in odesign line 2603: creates instance 'cs.Part'.
+
+                            // Let's create the Part.
+                            org.polarsys.capella.core.data.cs.Part part = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                    .createPart();
+                            part.setAbstractType(component);
+                            part.setName(name); // Part name usually matches component name initially
+                            pkg.getOwnedParts().add(part);
+
+                            // 3. Create View on Diagram
+                            // We visualize the Part, not the Component, on PAB usually.
+                            // ODesign line 2431: containerMappings name="PAB_PC" domainClass="cs.Part".
+                            // So we must pass the PART to the DiagramServices.
+
+                            DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+
+                            session.save(new NullProgressMonitor());
+                        }
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+
+                @Override
+                public boolean isReadOnly() {
+                    return false;
+                }
+            });
+            return "SUCCESS: Created Node PC '" + name + "' on diagram '" + diagramName + "'.";
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
     }
 
     public String createPhysicalArchitectureBlank(String diagramName) {

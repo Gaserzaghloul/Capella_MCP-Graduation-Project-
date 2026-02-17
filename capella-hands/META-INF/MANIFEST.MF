@@ -19,12 +19,13 @@ Require-Bundle: org.eclipse.ui,
  org.eclipse.emf.ecore,
  org.eclipse.emf.common,
  org.polarsys.capella.core.platform.sirius.ui.project,
- org.polarsys.capella.common.tools.report
-Bundle-RequiredExecutionEnvironment: JavaSE-16
+ org.polarsys.capella.common.tools.report,
+ org.eclipse.osgi
+Bundle-RequiredExecutionEnvironment: JavaSE-17
 Automatic-Module-Name: org.capella.mcp.hands
 Bundle-ActivationPolicy: lazy
 Bundle-ClassPath: lib/py4j-0.10.9.7.jar,
  .
-Import-Package: org.osgi.framework,
- org.eclipse.emf.ecore.resource
+Import-Package: org.eclipse.emf.ecore.resource
+
 
