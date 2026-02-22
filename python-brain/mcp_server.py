@@ -124,12 +124,38 @@ async def list_tools() -> list[Tool]:
                         "type": "string",
                         "description": "Name of the PAB diagram to add the Node PC to"
                     },
+                    "parent_node_name": {
+                        "type": "string",
+                        "description": "Optional. Name of the existing Node PC to place this new node inside. If empty, the node is created at the root level."
+                    },
                     "name": {
                         "type": "string",
                         "description": "Name of the new Node PC"
                     }
                 },
                 "required": ["diagram_name", "name"]
+            }
+        ),
+        Tool(
+            name="create_behaviour_node_pc",
+            description="Create a new Behaviour Node PC (Physical Component with BEHAVIOR nature) inside an existing Node PC and visualize it on a diagram.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "diagram_name": {
+                        "type": "string",
+                        "description": "Name of the PAB diagram to add the Behaviour Node PC to"
+                    },
+                    "parent_node_name": {
+                        "type": "string",
+                        "description": "Name of the existing parent Node PC to contain this behaviour node"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the new Behaviour Node PC"
+                    }
+                },
+                "required": ["diagram_name", "parent_node_name", "name"]
             }
         ),
         Tool(
@@ -221,8 +247,16 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         elif name == "create_node_pc":
             diagram_name = arguments.get("diagram_name")
+            parent_node_name = arguments.get("parent_node_name", "") # Optional
             component_name = arguments.get("name")
-            result = hands.createNodePC(diagram_name, component_name)
+            result = hands.createNodePC(diagram_name, parent_node_name, component_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_behaviour_node_pc":
+            diagram_name = arguments.get("diagram_name")
+            parent_node_name = arguments.get("parent_node_name")
+            component_name = arguments.get("name")
+            result = hands.createBehaviourNodePC(diagram_name, parent_node_name, component_name)
             return [TextContent(type="text", text=f"{result}")]
         
         else:

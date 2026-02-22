@@ -141,12 +141,13 @@ public class CapellaEntryPoint {
         return createDiagram(diagramName, "Logical Architecture", "Logical Architecture Blank");
     }
 
-    public String createNodePC(final String diagramName, final String name) {
+    public String createNodePC(final String diagramName, final String parentNodeName, final String name) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
             if (session == null)
                 return "ERROR: No active session.";
 
+            final String[] result = new String[1];
             org.polarsys.capella.common.ef.ExecutionManager em = org.polarsys.capella.common.ef.ExecutionManagerRegistry
                     .getInstance()
                     .getExecutionManager(session.getTransactionalEditingDomain());
@@ -166,40 +167,45 @@ public class CapellaEntryPoint {
                             component.setNature(org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE);
 
                             // Add to model
-                            org.polarsys.capella.core.data.pa.PhysicalComponentPkg pkg = ModelHelper
-                                    .getOrCreatePhysicalPkg(pa);
-                            pkg.getOwnedPhysicalComponents().add(component);
+                            if (parentNodeName != null && !parentNodeName.trim().isEmpty()) {
+                                org.polarsys.capella.core.data.pa.PhysicalComponent parentNode = ModelHelper
+                                        .findPhysicalComponentByName(pa, parentNodeName);
+                                if (parentNode == null) {
+                                    result[0] = "ERROR: Parent PC '" + parentNodeName + "' not found.";
+                                    return;
+                                }
+                                parentNode.getOwnedPhysicalComponents().add(component);
 
-                            // 2. Create Part (Capella requires Parts for components)
-                            // Note: getOrCreatePhysicalPkg might return a pkg, but we usually add to the
-                            // root pkg or a sub-pkg.
-                            // Standard Capella creates a Part for the Component as well.
-                            // The tool 'node.pc' in odesign creates a Part.
+                                org.polarsys.capella.core.data.cs.Part part = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                        .createPart();
+                                part.setAbstractType(component);
+                                part.setName(name);
+                                parentNode.getOwnedFeatures().add(part);
 
-                            // Actually, standard Capella behavior: when you create a PC, if it's in a Pkg,
-                            // it might not strictly NEED a Part if it's just a type, but on a PAB
-                            // (Architecture Blank), we usually visualize the PART (Property) or the
-                            // Component itself if it's a "Node"?
-                            // Looking at 'node.pc' tool in odesign line 2603: creates instance 'cs.Part'.
+                                DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+                            } else {
+                                org.polarsys.capella.core.data.pa.PhysicalComponentPkg pkg = ModelHelper
+                                        .getOrCreatePhysicalPkg(pa);
+                                pkg.getOwnedPhysicalComponents().add(component);
 
-                            // Let's create the Part.
-                            org.polarsys.capella.core.data.cs.Part part = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
-                                    .createPart();
-                            part.setAbstractType(component);
-                            part.setName(name); // Part name usually matches component name initially
-                            pkg.getOwnedParts().add(part);
+                                org.polarsys.capella.core.data.cs.Part part = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                        .createPart();
+                                part.setAbstractType(component);
+                                part.setName(name); // Part name usually matches component name initially
+                                pkg.getOwnedParts().add(part);
 
-                            // 3. Create View on Diagram
-                            // We visualize the Part, not the Component, on PAB usually.
-                            // ODesign line 2431: containerMappings name="PAB_PC" domainClass="cs.Part".
-                            // So we must pass the PART to the DiagramServices.
-
-                            DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+                                DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+                            }
 
                             session.save(new NullProgressMonitor());
+                            result[0] = "SUCCESS: Created Node PC '" + name + "' on diagram '" + diagramName + "'" +
+                                    (parentNodeName != null && !parentNodeName.trim().isEmpty()
+                                            ? " inside '" + parentNodeName + "'."
+                                            : " at root level.");
                         }
                     } catch (Exception e) {
                         e.printStackTrace();
+                        result[0] = "ERROR: " + e.getMessage();
                     }
                 }
 
@@ -208,7 +214,70 @@ public class CapellaEntryPoint {
                     return false;
                 }
             });
-            return "SUCCESS: Created Node PC '" + name + "' on diagram '" + diagramName + "'.";
+            return result[0] != null ? result[0] : "ERROR: Unknown error occurred";
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String createBehaviourNodePC(final String diagramName, final String parentNodeName, final String name) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            org.polarsys.capella.common.ef.ExecutionManager em = org.polarsys.capella.common.ef.ExecutionManagerRegistry
+                    .getInstance()
+                    .getExecutionManager(session.getTransactionalEditingDomain());
+            em.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
+                @Override
+                public void run() {
+                    try {
+                        org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                .findProject(session);
+                        org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                .findPhysicalArchitecture(project);
+                        if (pa != null) {
+                            org.polarsys.capella.core.data.pa.PhysicalComponent parentNode = ModelHelper
+                                    .findPhysicalComponentByName(pa, parentNodeName);
+                            if (parentNode == null) {
+                                result[0] = "ERROR: Parent Node PC '" + parentNodeName + "' not found.";
+                                return;
+                            }
+
+                            org.polarsys.capella.core.data.pa.PhysicalComponent component = org.polarsys.capella.core.data.pa.PaFactory.eINSTANCE
+                                    .createPhysicalComponent();
+                            component.setName(name);
+                            component.setNature(org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR);
+
+                            parentNode.getOwnedPhysicalComponents().add(component);
+
+                            org.polarsys.capella.core.data.cs.Part part = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                    .createPart();
+                            part.setAbstractType(component);
+                            part.setName(name);
+                            parentNode.getOwnedFeatures().add(part);
+
+                            // 3. Create View on Diagram
+                            DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+
+                            session.save(new NullProgressMonitor());
+                            result[0] = "SUCCESS: Created Behaviour Node PC '" + name + "' inside '" + parentNodeName
+                                    + "' and added to diagram '" + diagramName + "'.";
+                        }
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                        result[0] = "ERROR: " + e.getMessage();
+                    }
+                }
+
+                @Override
+                public boolean isReadOnly() {
+                    return false;
+                }
+            });
+            return result[0];
         } catch (Exception e) {
             return "ERROR: " + e.getMessage();
         }

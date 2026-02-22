@@ -86,4 +86,25 @@ public class ModelHelper {
         }
         return pkg;
     }
+
+    /**
+     * Finds a Physical Component by its exact name within the Physical
+     * Architecture.
+     */
+    public static org.polarsys.capella.core.data.pa.PhysicalComponent findPhysicalComponentByName(
+            org.polarsys.capella.core.data.pa.PhysicalArchitecture pa, String name) {
+        if (pa == null || name == null)
+            return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = pa.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                org.polarsys.capella.core.data.pa.PhysicalComponent pc = (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                if (name.equals(pc.getName())) {
+                    return pc;
+                }
+            }
+        }
+        return null;
+    }
 }
