@@ -1,2 +1,4 @@
 py4j==0.10.9.7
 mcp
+pytest
+pytest-asyncio
