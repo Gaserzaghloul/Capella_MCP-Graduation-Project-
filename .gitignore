@@ -1,3 +1,45 @@
-.venv/
-__pycache__/
+# =========================
+# Python
+# =========================
+
+python-brain/.venv/
+python-brain/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# =========================
+# Eclipse / Java
+# =========================
+
+.metadata/
+.settings/
+bin/
+target/
+*.class
+
+# Eclipse generated
+.project
+.classpath
+
+# =========================
+# OS files
+# =========================
+
+.DS_Store
+Thumbs.db
+
+# =========================
+# Logs
+# =========================
+
+*.log
+
+# =========================
+# Temporary
+# =========================
+
+*.tmp
+*.swp
+
 readme_files/
