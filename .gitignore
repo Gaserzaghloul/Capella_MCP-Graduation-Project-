@@ -35,6 +35,8 @@ Thumbs.db
 
 *.log
 
+# Capella local target
+capella-hands/capella.target
 # =========================
 # Temporary
 # =========================
