@@ -21,11 +21,14 @@ jobs:
         cache: maven
         
     - name: Download & Extract Capella 6.0.0 Headless Target Platform
-      uses: mtcd/setup-eclipse@v1.0.3
-      with:
-        eclipse-version: 'latest' # Not strictly used, but required by some forks
-        eclipse-url: 'https://mirrors.tools.huawei.com/eclipse/capella/core/products/releases/6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz'
-        dest: '/tmp/capella'
+      run: |
+        mkdir -p /tmp/capella
+        cd /tmp/capella
+        # Download Capella 6.0.0 RCP for Linux using curl to handle redirects
+        curl -L "https://mirrors.tools.huawei.com/eclipse/capella/core/products/releases/6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz" -o capella.tar.gz
+        # Extract the archive
+        tar -xzf capella.tar.gz
+        rm capella.tar.gz
 
     - name: Run Maven Tycho Tests
       run: |
