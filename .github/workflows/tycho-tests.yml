@@ -20,24 +20,13 @@ jobs:
         distribution: 'temurin'
         cache: maven
         
-    - name: Cache Capella SDK
-      id: cache-capella
-      uses: actions/cache@v3
-      with:
-        path: /tmp/capella
-        # We cache based on the Capella version we are downloading
-        key: ${{ runner.os }}-capella-6.0.0
-        
     - name: Download & Extract Capella 6.0.0 Headless Target Platform
-      if: steps.cache-capella.outputs.cache-hit != 'true'
-      run: |
-        mkdir -p /tmp/capella
-        cd /tmp/capella
-        # Download Capella 6.0.0 RCP for Linux via curl to handle Eclipse org redirects properly
-        curl -L -o capella.tar.gz "https://www.eclipse.org/downloads/download.php?file=/capella/core/products/releases/6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz&r=1"
-        tar -xzf capella.tar.gz
-        rm capella.tar.gz
-        
+      uses: mtcd/setup-eclipse@v1.0.3
+      with:
+        eclipse-version: 'latest' # Not strictly used, but required by some forks
+        eclipse-url: 'https://mirrors.tools.huawei.com/eclipse/capella/core/products/releases/6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz'
+        dest: '/tmp/capella'
+
     - name: Run Maven Tycho Tests
       run: |
         # Tell Tycho where to find the unpacked Capella bundle
