@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <site>
-   <feature url="features/org.capella.mcp.hands.feature_1.0.0.qualifier.jar" id="org.capella.mcp.hands.feature" version="1.0.0.qualifier">
+   <feature id="org.capella.mcp.hands.feature" version="0.0.0">
       <category name="CapellaMCP"/>
    </feature>
    <category-def name="CapellaMCP" label="Capella MCP Components"/>
