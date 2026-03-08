@@ -190,7 +190,6 @@ def mock_testing_python_testbench() -> str:
     print(message)
     return message
 
-
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     """Execute Capella operations"""
@@ -198,6 +197,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     global gateway, hands
     
     # Allow ping to attempt reconnection if disconnected
+    # TODO: Add a timeout to the ping
     if name == "ping":
         try:
             if hands is None:
