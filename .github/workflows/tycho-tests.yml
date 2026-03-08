@@ -19,19 +19,10 @@ jobs:
         java-version: '11'
         distribution: 'temurin'
         cache: maven
-        
-    - name: Download & Extract Capella 6.0.0 Headless Target Platform
-      run: |
-        mkdir -p /tmp/capella
-        cd /tmp/capella
-        # Download Capella 6.0.0 RCP for Linux directly from Eclipse GitHub Releases
-        curl -L "https://github.com/eclipse-capella/capella/releases/download/v6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz" -o capella.tar.gz
-        # Extract the archive
-        tar -xzf capella.tar.gz
-        rm capella.tar.gz
 
+    # No download needed — Tycho resolves all Capella/Sirius/Eclipse
+    # bundles directly from the online p2 update sites defined in pom.xml.
     - name: Run Maven Tycho Tests
       run: |
-        # Tell Tycho where to find the unpacked Capella bundle
-        # -Dcapella.p2.repo injects the URL path into the root pom.xml <repository>
-        mvn clean verify -Dcapella.p2.repo=file:/tmp/capella/capella -B -V
+        # Tycho auto-downloads all OSGi bundles from the p2 repos in pom.xml
+        mvn clean verify -B -V

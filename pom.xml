@@ -17,12 +17,29 @@
         <module>capella-hands</module>
     </modules>
 
-    <!-- Configure the Target Platform locally where Capella is extracted by the GitHub action -->
+    <!--
+        Use the online Capella p2 update site as the target platform.
+        Capella 6.0.0 is no longer hosted — 6.1.0 is the oldest available site.
+        Our plugin code is compatible with both 6.x versions.
+    -->
     <repositories>
+        <!-- Core Eclipse + Sirius platform (Capella 6.1.0 is based on Eclipse 2022-03) -->
         <repository>
-            <id>capella-local</id>
+            <id>eclipse-2022-03</id>
             <layout>p2</layout>
-            <url>${capella.p2.repo}</url>
+            <url>https://download.eclipse.org/releases/2022-03</url>
+        </repository>
+        <!-- Sirius 6.x needed by Capella 6.1 -->
+        <repository>
+            <id>sirius</id>
+            <layout>p2</layout>
+            <url>https://download.eclipse.org/sirius/updates/releases/7.0.0/2022-03</url>
+        </repository>
+        <!-- Capella 6.1.0 core bundles (includes required org.polarsys bundles) -->
+        <repository>
+            <id>capella</id>
+            <layout>p2</layout>
+            <url>https://download.eclipse.org/capella/core/updates/releases/6.1.0</url>
         </repository>
     </repositories>
 
@@ -34,7 +51,6 @@
                 <version>${tycho-version}</version>
                 <extensions>true</extensions>
             </plugin>
-            <!-- Target platform resolution -->
             <plugin>
                 <groupId>org.eclipse.tycho</groupId>
                 <artifactId>target-platform-configuration</artifactId>
