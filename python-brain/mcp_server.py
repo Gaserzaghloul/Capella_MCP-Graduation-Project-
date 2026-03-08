@@ -173,8 +173,23 @@ async def list_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {}
             }
+        ),
+        Tool(
+            name="mock_testing_python_testbench",
+            description="Mock tool for testbench validation. Does nothing except print and return a success message.",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
         )
     ]
+
+def mock_testing_python_testbench() -> str:
+    """Mock function for testbench validation. Prints and returns a success message."""
+    message = "[TESTBENCH] SUCCESS: mock_testing_python_testbench executed successfully!"
+    print(message)
+    return message
+
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
@@ -195,6 +210,10 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         except Exception as e:
             hands = None # Reset on failure
             return [TextContent(type="text", text=f"Connection failed: {str(e)}\nPlease ensure Capella is running.")]
+
+    # Tools that don't require a Capella connection
+    if name == "mock_testing_python_testbench":
+        return [TextContent(type="text", text=mock_testing_python_testbench())]
 
     if hands is None:
         return [TextContent(
