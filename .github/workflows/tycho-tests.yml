@@ -33,8 +33,8 @@ jobs:
       run: |
         mkdir -p /tmp/capella
         cd /tmp/capella
-        # Download Capella 6.0.0 RCP for Linux via the eclipse foundation distribution link
-        wget https://mirrors.tools.huawei.com/eclipse/capella/core/products/releases/6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz -O capella.tar.gz
+        # Download Capella 6.0.0 RCP for Linux via curl to handle Eclipse org redirects properly
+        curl -L -o capella.tar.gz "https://www.eclipse.org/downloads/download.php?file=/capella/core/products/releases/6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz&r=1"
         tar -xzf capella.tar.gz
         rm capella.tar.gz
         
