@@ -46,11 +46,11 @@
             <layout>p2</layout>
             <url>https://download.eclipse.org/tools/gef/classic/releases/3.15.0</url>
         </repository>
-        <!-- Sirius 7.1.0 stable (as used by Capella 6.1.0 target) -->
+        <!-- Sirius 7.1.0 release (the stable snapshot from target file is expired) -->
         <repository>
             <id>sirius</id>
             <layout>p2</layout>
-            <url>https://download.eclipse.org/sirius/updates/stable/7.1.0-S20230302-034329/2021-06</url>
+            <url>https://download.eclipse.org/sirius/updates/releases/7.1.0/2021-06</url>
         </repository>
         <!-- Kitalpha runtime-core 6.1.0 (required by Capella - provides org.polarsys.kitalpha.emde) -->
         <repository>
