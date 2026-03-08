@@ -18,24 +18,47 @@
     </modules>
 
     <!--
-        Use the online Capella p2 update site as the target platform.
-        Capella 6.0.0 is no longer hosted — 6.1.0 is the oldest available site.
-        Our plugin code is compatible with both 6.x versions.
+        All repository URLs are sourced from the official Capella 6.1.0 target platform definition:
+        https://download.eclipse.org/capella/core/updates/releases/6.1.0/targets/capella.target-definition.targetplatform
     -->
     <repositories>
-        <!-- Core Eclipse + Sirius platform (Capella 6.1.0 is based on Eclipse 2022-03) -->
+        <!-- Eclipse 2021-06 base platform (Capella 6.1 is based on 2021-06, not 2022-03) -->
         <repository>
-            <id>eclipse-2022-03</id>
+            <id>eclipse</id>
             <layout>p2</layout>
-            <url>https://download.eclipse.org/releases/2022-03</url>
+            <url>https://download.eclipse.org/releases/2021-06</url>
         </repository>
-        <!-- Sirius 7.0.0 p2 repo - must point to the dated subdirectory -->
+        <!-- GMF Notation -->
+        <repository>
+            <id>gmf-notation</id>
+            <layout>p2</layout>
+            <url>https://download.eclipse.org/modeling/gmp/gmf-notation/updates/releases/R202211151334</url>
+        </repository>
+        <!-- GMF Runtime -->
+        <repository>
+            <id>gmf-runtime</id>
+            <layout>p2</layout>
+            <url>https://download.eclipse.org/modeling/gmp/gmf-runtime/updates/releases/R202211041032</url>
+        </repository>
+        <!-- GEF Classic -->
+        <repository>
+            <id>gef</id>
+            <layout>p2</layout>
+            <url>https://download.eclipse.org/tools/gef/classic/releases/3.15.0</url>
+        </repository>
+        <!-- Sirius 7.1.0 stable (as used by Capella 6.1.0 target) -->
         <repository>
             <id>sirius</id>
             <layout>p2</layout>
-            <url>https://download.eclipse.org/sirius/updates/releases/7.0.0/2021-06</url>
+            <url>https://download.eclipse.org/sirius/updates/stable/7.1.0-S20230302-034329/2021-06</url>
         </repository>
-        <!-- Capella 6.1.0 RCP site - the actual p2 repo lives in the rcp.site subdirectory -->
+        <!-- Kitalpha runtime-core 6.1.0 (required by Capella - provides org.polarsys.kitalpha.emde) -->
+        <repository>
+            <id>kitalpha-runtime</id>
+            <layout>p2</layout>
+            <url>https://download.eclipse.org/kitalpha/updates/stable/runtime/6.1.0.20230322</url>
+        </repository>
+        <!-- Capella 6.1.0 RCP site -->
         <repository>
             <id>capella</id>
             <layout>p2</layout>
@@ -57,11 +80,6 @@
                 <version>${tycho-version}</version>
                 <configuration>
                     <environments>
-                        <environment>
-                            <os>win32</os>
-                            <ws>win32</ws>
-                            <arch>x86_64</arch>
-                        </environment>
                         <environment>
                             <os>linux</os>
                             <ws>gtk</ws>
