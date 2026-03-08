@@ -306,6 +306,7 @@ async def main():
         print("Make sure Eclipse is running and try using the 'ping' tool to reconnect.", file=sys.stderr)
 
     # Run MCP server regardless of connection status
+    # try to connect to Java Gateway
     try:
         async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
             await app.run(
