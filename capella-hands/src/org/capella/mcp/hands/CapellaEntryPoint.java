@@ -14,6 +14,13 @@ public class CapellaEntryPoint {
         return "Pong from modular Capella Hands! \ud83c\udfaf";
     }
 
+    public String mock_testing_python_testbench() {
+        String message = "[TESTBENCH] SUCCESS: mock_testing_python_testbench executed successfully!";
+        System.out.println(message);
+        return message;
+    }
+
+
     public String createLogicalComponent(final String name) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();

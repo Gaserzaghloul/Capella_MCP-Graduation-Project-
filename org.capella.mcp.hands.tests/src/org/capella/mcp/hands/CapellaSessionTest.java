@@ -11,4 +11,12 @@ public class CapellaSessionTest {
         // Simple test to verify Capella classes are on the classpath
         assertNotNull(CapellacoreFactory.eINSTANCE);
     }
+
+    @Test
+    public void testMockTestingPythonTestbench() {
+        CapellaEntryPoint entryPoint = new CapellaEntryPoint();
+        String result = entryPoint.mock_testing_python_testbench();
+        assertNotNull(result);
+        org.junit.Assert.assertTrue(result.contains("SUCCESS"));
+    }
 }
