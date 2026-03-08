@@ -29,11 +29,11 @@
             <layout>p2</layout>
             <url>https://download.eclipse.org/releases/2022-03</url>
         </repository>
-        <!-- Sirius 6.x needed by Capella 6.1 -->
+        <!-- Sirius 7.0.0 needed by Capella 6.1 -->
         <repository>
             <id>sirius</id>
             <layout>p2</layout>
-            <url>https://download.eclipse.org/sirius/updates/releases/7.0.0/2022-03</url>
+            <url>https://download.eclipse.org/sirius/updates/releases/7.0.0</url>
         </repository>
         <!-- Capella 6.1.0 core bundles (includes required org.polarsys bundles) -->
         <repository>
