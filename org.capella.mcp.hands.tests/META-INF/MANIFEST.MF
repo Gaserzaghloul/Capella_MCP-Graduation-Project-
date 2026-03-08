@@ -1,0 +1,14 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: Capella MCP Hands Tests
+Bundle-SymbolicName: org.capella.mcp.hands.tests;singleton:=true
+Bundle-Version: 1.0.0.qualifier
+Bundle-Vendor: Capella MCP
+Fragment-Host: org.capella.mcp.hands
+Bundle-RequiredExecutionEnvironment: JavaSE-17
+Require-Bundle: org.junit;bundle-version="4.13.0",
+ org.polarsys.capella.core.sirius.analysis,
+ org.polarsys.capella.core.data.gen,
+ org.polarsys.capella.common.data.core.gen,
+ org.eclipse.sirius,
+ org.eclipse.core.runtime

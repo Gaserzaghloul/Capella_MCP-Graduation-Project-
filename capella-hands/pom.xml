@@ -12,8 +12,8 @@
     <!-- The artifactId must match the Bundle-SymbolicName in MANIFEST.MF -->
     <artifactId>org.capella.mcp.hands</artifactId>
     
-    <!-- It is very important that packaging is eclipse-test-plugin for JUnit OSGi tests! -->
-    <packaging>eclipse-test-plugin</packaging>
+    <!-- Standard eclipse-plugin packaging for the core logic -->
+    <packaging>eclipse-plugin</packaging>
 
     <build>
         <plugins>

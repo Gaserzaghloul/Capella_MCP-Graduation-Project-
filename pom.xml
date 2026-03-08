@@ -15,6 +15,9 @@
 
     <modules>
         <module>capella-hands</module>
+        <module>org.capella.mcp.hands.tests</module>
+        <module>org.capella.mcp.hands.feature</module>
+        <module>org.capella.mcp.hands.repository</module>
     </modules>
 
     <!--
