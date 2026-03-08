@@ -24,8 +24,8 @@ jobs:
       run: |
         mkdir -p /tmp/capella
         cd /tmp/capella
-        # Download Capella 6.0.0 RCP for Linux using curl to handle redirects
-        curl -L "https://mirrors.tools.huawei.com/eclipse/capella/core/products/releases/6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz" -o capella.tar.gz
+        # Download Capella 6.0.0 RCP for Linux directly from Eclipse GitHub Releases
+        curl -L "https://github.com/eclipse-capella/capella/releases/download/v6.0.0/capella-6.0.0-linux-gtk-x86_64.tar.gz" -o capella.tar.gz
         # Extract the archive
         tar -xzf capella.tar.gz
         rm capella.tar.gz
