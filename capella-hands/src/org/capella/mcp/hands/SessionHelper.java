@@ -26,7 +26,19 @@ public class SessionHelper {
                 System.err.println("[JAVA] \u26a0\ufe0f No Sirius sessions found!");
                 return null;
             }
-            // Returns the first managed session found
+
+            // Heuristic: If multiple sessions exist, try to find one that isn't 'Empty'
+            // or just log all of them so we can debug.
+            System.out.println("[JAVA] Found " + sessions.size() + " sessions.");
+            for (org.eclipse.sirius.business.api.session.Session s : sessions) {
+                System.out.println(
+                        "[JAVA] - Session ID: " + s.getID() + " [Resource: " + s.getSessionResource().getURI() + "]");
+            }
+
+            // For now, we still return the first one, but the logging will help us
+            // understand
+            // if the wrong one is being picked. In a future update, we can pass projectName
+            // through all MCP tools.
             org.eclipse.sirius.business.api.session.Session session = sessions.iterator().next();
             System.out.println("[JAVA] \u2705 Selected Session: " + session.getID());
             return session;
@@ -34,6 +46,15 @@ public class SessionHelper {
             System.err.println("[JAVA] \u274c Error during session discovery: " + e.getMessage());
             return null;
         }
+    }
+
+    public static org.eclipse.sirius.business.api.session.Session getSessionForProject(String projectName) {
+        for (org.eclipse.sirius.business.api.session.Session s : SessionManager.INSTANCE.getSessions()) {
+            if (s.getSessionResource().getURI().toString().contains(projectName)) {
+                return s;
+            }
+        }
+        return null;
     }
 
     /**

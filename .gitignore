@@ -45,3 +45,7 @@ capella-hands/capella.target
 *.swp
 
 readme_files/
+#=============
+# Python Files in capella-hands folder 
+#=============
+capella-hands/*.py

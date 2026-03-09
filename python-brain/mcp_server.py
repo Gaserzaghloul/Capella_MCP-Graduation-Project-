@@ -88,17 +88,15 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="create_lab_diagram",
-            description="Create a new Logical Architecture Blank (LAB) diagram in the active Capella project.",
+            description="Create a new Logical Architecture Blank (LAB) diagram and optionally populate it with a component and its functions",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {
-                        "type": "string",
-                        "description": "Name of the new diagram"
-                    }
+                    "name": {"type": "string", "description": "Name of the new diagram"},
+                    "target_component_name": {"type": "string", "description": "Optional: Name of a Logical Component to show on the diagram"}
                 },
-                "required": ["name"]
-            }
+                "required": ["name"],
+            },
         ),
         Tool(
             name="create_pab_diagram",
@@ -181,6 +179,153 @@ async def list_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {}
             }
+        ),
+        Tool(
+            name="create_system_component",
+            description="Create a new System Component in the active Capella model (SA layer)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the system component to create"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="create_system_actor",
+            description="Create a new System Actor in the active Capella model (SA layer). Actors are essential for ARCADIA transitions.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the system actor to create (e.g. 'User', 'Sensor')"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="create_system_function",
+            description="Create a new System Function in the active Capella model (SA layer)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the system function to create"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="allocate_system_function",
+            description="Allocate a System Function to a System Component in the active Capella model (SA layer)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "function_name": {
+                        "type": "string",
+                        "description": "Name of the system function"
+                    },
+                    "component_name": {
+                        "type": "string",
+                        "description": "Name of the system component to allocate it to"
+                    }
+                },
+                "required": ["function_name", "component_name"]
+            }
+        ),
+        Tool(
+            name="create_sab_diagram",
+            description="Create a new System Architecture Blank (SAB) diagram and automatically populate it with a specific System Component and all its allocated functions.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the new SAB diagram"
+                    },
+                    "target_component_name": {
+                        "type": "string",
+                        "description": "Name of the System Component to show on the diagram"
+                    }
+                },
+                "required": ["name", "target_component_name"]
+            }
+        ),
+        Tool(
+            name="transition_system_function",
+            description="Perform an automated ARCADIA transition of a System Function (from SA) to a Logical Function (in LA).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the System Function to transition"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="transition_system_actor",
+            description="Perform an automated ARCADIA transition of a System Actor (from SA) to a Logical Actor (in LA).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the System Actor to transition"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="refresh_diagram",
+            description="Force-refresh a specific diagram by name. Use this after allocating functions so they appear visually inside their component in the SAB/LAB diagram.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Exact name of the diagram to refresh (e.g. 'Nav SAB')"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="list_logical_functions",
+            description="Lists all Logical Functions in the Logical Architecture layer. Use this to verify that transition_system_function created logical functions successfully.",
+            inputSchema={
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        ),
+        Tool(
+            name="allocate_logical_function",
+            description="Allocate a Logical Function to a Logical Component (LA layer). Use this after transitioning system functions to assign them to logical components.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "function_name": {
+                        "type": "string",
+                        "description": "Name of the Logical Function"
+                    },
+                    "component_name": {
+                        "type": "string",
+                        "description": "Name of the Logical Component to allocate it to"
+                    }
+                },
+                "required": ["function_name", "component_name"]
+            }
         )
     ]
 
@@ -256,7 +401,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         elif name == "create_lab_diagram":
             diagram_name = arguments.get("name")
-            result = hands.createLogicalArchitectureBlank(diagram_name)
+            target_component_name = arguments.get("target_component_name", "")
+            result = hands.createLabDiagram(diagram_name, target_component_name)
             return [TextContent(type="text", text=f"{result}")]
 
         elif name == "create_pab_diagram":
@@ -276,6 +422,58 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             parent_node_name = arguments.get("parent_node_name")
             component_name = arguments.get("name")
             result = hands.createBehaviourNodePC(diagram_name, parent_node_name, component_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "create_system_component":
+            component_name = arguments.get("name")
+            result = hands.createSystemComponent(component_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "create_system_actor":
+            actor_name = arguments.get("name")
+            result = hands.createSystemActor(actor_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_system_function":
+            function_name = arguments.get("name")
+            result = hands.createSystemFunction(function_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "allocate_system_function":
+            function_name = arguments.get("function_name")
+            component_name = arguments.get("component_name")
+            result = hands.allocateSystemFunctionToSystemComponent(function_name, component_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_sab_diagram":
+            diagram_name = arguments.get("name")
+            target_component_name = arguments.get("target_component_name")
+            result = hands.createSabDiagram(diagram_name, target_component_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "transition_system_function":
+            function_name = arguments.get("name")
+            result = hands.transitionSystemFunctionToLogical(function_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "transition_system_actor":
+            actor_name = arguments.get("name")
+            result = hands.transitionSystemActorToLogical(actor_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "refresh_diagram":
+            diagram_name = arguments.get("name")
+            result = hands.refreshDiagram(diagram_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "list_logical_functions":
+            result = hands.listLogicalFunctions()
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "allocate_logical_function":
+            function_name = arguments.get("function_name")
+            component_name = arguments.get("component_name")
+            result = hands.allocateLogicalFunctionToLogicalComponent(function_name, component_name)
             return [TextContent(type="text", text=f"{result}")]
         
         else:
