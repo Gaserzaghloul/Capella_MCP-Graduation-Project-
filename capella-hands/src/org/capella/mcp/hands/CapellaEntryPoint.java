@@ -1039,7 +1039,7 @@ public class CapellaEntryPoint {
         }
     }
 
-    private String createDiagram(String diagramName, String viewpointName, String representationName) {
+    public String createDiagram(String diagramName, String viewpointName, String representationName) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
             if (session == null)
