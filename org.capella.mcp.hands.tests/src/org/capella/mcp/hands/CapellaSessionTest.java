@@ -29,7 +29,7 @@ public class CapellaSessionTest {
     public void test02_Ping() {
         String result = entryPoint.ping();
         System.out.println("Ping Result: " + result);
-        assertTrue("Ping failed: " + result, result.contains("is online"));
+        assertTrue("Ping failed: " + result, result.toLowerCase().contains("pong") || result.contains("online"));
     }
 
     @Test

@@ -14,6 +14,23 @@ import org.eclipse.core.resources.IResource;
  */
 public class CapellaEntryPoint {
 
+    /**
+     * Executes a runnable on the UI thread if the workbench is running,
+     * otherwise executes it directly (e.g., in headless CI environments).
+     */
+    private void runSafe(Runnable runnable) {
+        try {
+            if (PlatformUI.isWorkbenchRunning()) {
+                PlatformUI.getWorkbench().getDisplay().syncExec(runnable);
+            } else {
+                runnable.run();
+            }
+        } catch (Exception e) {
+            // Fallback for headless environments where PlatformUI might fail
+            runnable.run();
+        }
+    }
+
     public String ping() {
         return "Pong from modular Capella Hands! \ud83c\udfaf";
     }
@@ -31,7 +48,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -106,7 +123,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -163,7 +180,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -221,7 +238,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -286,7 +303,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -330,7 +347,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -409,7 +426,7 @@ public class CapellaEntryPoint {
 
     public String createCapellaProject(String projectName) {
         final String[] result = new String[1];
-        PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+        runSafe(() -> {
             try {
                 org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper helper = new org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper(
                         true, true);
@@ -436,7 +453,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
@@ -655,7 +672,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -725,7 +742,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -792,7 +809,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
@@ -845,7 +862,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -903,7 +920,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
@@ -1046,7 +1063,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     EObject targetRoot = null;
@@ -1203,7 +1220,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
