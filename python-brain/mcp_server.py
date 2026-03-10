@@ -88,12 +88,12 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="create_lab_diagram",
-            description="Create a new Logical Architecture Blank (LAB) diagram and optionally populate it with a component and its functions",
+            description="Create a new Logical Architecture Blank (LAB) diagram and automatically populate it with one or more components and their functions. Components are nested within the root 'Logical System'.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "name": {"type": "string", "description": "Name of the new diagram"},
-                    "target_component_name": {"type": "string", "description": "Optional: Name of a Logical Component to show on the diagram"}
+                    "target_component_names": {"type": "string", "description": "Comma-separated names of Logical Components to show on the diagram (e.g. 'LogicalNavSystem, LogicControl')"}
                 },
                 "required": ["name"],
             },
@@ -401,8 +401,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         elif name == "create_lab_diagram":
             diagram_name = arguments.get("name")
-            target_component_name = arguments.get("target_component_name", "")
-            result = hands.createLabDiagram(diagram_name, target_component_name)
+            target_component_names = arguments.get("target_component_names", "")
+            result = hands.createLabDiagram(diagram_name, target_component_names)
             return [TextContent(type="text", text=f"{result}")]
 
         elif name == "create_pab_diagram":

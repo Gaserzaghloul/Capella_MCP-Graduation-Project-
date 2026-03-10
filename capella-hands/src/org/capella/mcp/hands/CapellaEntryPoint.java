@@ -429,7 +429,7 @@ public class CapellaEntryPoint {
         return createLabDiagram(diagramName, "");
     }
 
-    public String createLabDiagram(final String diagramName, final String targetComponentName) {
+    public String createLabDiagram(final String diagramName, final String targetComponentNames) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
             if (session == null)
@@ -504,110 +504,118 @@ public class CapellaEntryPoint {
                                     DiagramServices.unsynchronize(diagramObj);
                                 }
 
-                                // Auto-populate if target component is provided
-                                if (targetComponentName != null && !targetComponentName.trim().isEmpty()) {
-                                    org.polarsys.capella.core.data.la.LogicalComponent targetComp = ModelHelper
-                                            .findLogicalComponentByName(la, targetComponentName);
-                                    if (targetComp != null) {
-                                        // Find root Logical Component (the canvas root - Logical System)
-                                        org.polarsys.capella.core.data.la.LogicalComponent mainLC = null;
-                                        org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> itLA = la
-                                                .eAllContents();
-                                        while (itLA.hasNext()) {
-                                            org.eclipse.emf.ecore.EObject objLA = itLA.next();
-                                            if (objLA instanceof org.polarsys.capella.core.data.la.LogicalComponent) {
-                                                org.polarsys.capella.core.data.la.LogicalComponent lc = (org.polarsys.capella.core.data.la.LogicalComponent) objLA;
-                                                if (!lc.isActor() && !(lc
-                                                        .eContainer() instanceof org.polarsys.capella.core.data.la.LogicalComponent)) {
-                                                    mainLC = lc;
-                                                    break;
+                                // Find root Logical Component (the canvas root - Logical System)
+                                org.polarsys.capella.core.data.la.LogicalComponent mainLC = null;
+                                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> itLA = la
+                                        .eAllContents();
+                                while (itLA.hasNext()) {
+                                    org.eclipse.emf.ecore.EObject objLA = itLA.next();
+                                    if (objLA instanceof org.polarsys.capella.core.data.la.LogicalComponent) {
+                                        org.polarsys.capella.core.data.la.LogicalComponent lc = (org.polarsys.capella.core.data.la.LogicalComponent) objLA;
+                                        if (!lc.isActor() && !(lc
+                                                .eContainer() instanceof org.polarsys.capella.core.data.la.LogicalComponent)) {
+                                            mainLC = lc;
+                                            break;
+                                        }
+                                    }
+                                }
+
+                                if (mainLC == null) {
+                                    result[0] = "ERROR: Root Logical Component (Logical System) not found.";
+                                    return;
+                                }
+
+                                // STEP 1: Place root Logical System on canvas first
+                                org.eclipse.emf.ecore.EObject rootSemantic = mainLC;
+                                if (!mainLC.getRepresentingParts().isEmpty()) {
+                                    rootSemantic = mainLC.getRepresentingParts().get(0);
+                                }
+
+                                java.util.List<org.eclipse.sirius.diagram.DDiagramElement> createdElements = new java.util.ArrayList<>();
+                                org.eclipse.sirius.diagram.DDiagramElement rootDE = DiagramServices.createContainer(
+                                        session, diagramName, rootSemantic, "LAB Logical Component");
+                                if (rootDE == null) {
+                                    rootDE = DiagramServices.createContainer(session, diagramName, rootSemantic,
+                                            "Logical Component");
+                                }
+                                if (rootDE != null) {
+                                    createdElements.add(rootDE);
+                                }
+
+                                // STEP 2: Process multiple components
+                                if (targetComponentNames != null && !targetComponentNames.trim().isEmpty()) {
+                                    String[] names = targetComponentNames.split(",");
+                                    for (String rawName : names) {
+                                        String compName = rawName.trim();
+                                        if (compName.isEmpty())
+                                            continue;
+
+                                        org.polarsys.capella.core.data.la.LogicalComponent targetComp = ModelHelper
+                                                .findLogicalComponentByName(la, compName);
+                                        if (targetComp != null) {
+                                            org.polarsys.capella.core.data.cs.Part partToInsert = null;
+                                            if (!targetComp.getRepresentingParts().isEmpty()) {
+                                                partToInsert = targetComp.getRepresentingParts().get(0);
+                                            }
+
+                                            org.eclipse.sirius.diagram.DDiagramElement targetDE = null;
+                                            org.eclipse.emf.ecore.EObject parentSemantic = rootSemantic;
+
+                                            if (partToInsert != null) {
+                                                targetDE = DiagramServices.createContainerNested(session,
+                                                        diagramName, parentSemantic,
+                                                        partToInsert, "LAB Logical Component");
+                                                if (targetDE == null) {
+                                                    targetDE = DiagramServices.createContainerNested(session,
+                                                            diagramName, parentSemantic,
+                                                            partToInsert, "Logical Component");
+                                                }
+                                            } else {
+                                                targetDE = DiagramServices.createContainerNested(session,
+                                                        diagramName, parentSemantic,
+                                                        targetComp, "LAB Logical Component");
+                                                if (targetDE == null) {
+                                                    targetDE = DiagramServices.createContainerNested(session,
+                                                            diagramName, parentSemantic,
+                                                            targetComp, "Logical Component");
+                                                }
+                                            }
+
+                                            if (targetDE != null) {
+                                                createdElements.add(targetDE);
+
+                                                // STEP 3: Insert allocated functions nested inside THIS component
+                                                org.eclipse.emf.ecore.EObject functionParentSemantic = (partToInsert != null)
+                                                        ? partToInsert
+                                                        : targetComp;
+                                                for (org.polarsys.capella.core.data.fa.AbstractFunction func : targetComp
+                                                        .getAllocatedFunctions()) {
+                                                    org.eclipse.sirius.diagram.DDiagramElement de = DiagramServices
+                                                            .createNodeNested(session, diagramName,
+                                                                    functionParentSemantic, func,
+                                                                    "LAB Logical Function");
+                                                    if (de == null) {
+                                                        de = DiagramServices.createNodeNested(session, diagramName,
+                                                                functionParentSemantic, func, "Logical Function");
+                                                    }
+                                                    if (de != null) {
+                                                        createdElements.add(de);
+                                                    }
                                                 }
                                             }
                                         }
-
-                                        // STEP 1: Place root Logical System on canvas first
-                                        org.eclipse.emf.ecore.EObject rootSemantic = mainLC;
-                                        if (mainLC != null && !mainLC.getRepresentingParts().isEmpty()) {
-                                            rootSemantic = mainLC.getRepresentingParts().get(0);
-                                        }
-                                        java.util.List<org.eclipse.sirius.diagram.DDiagramElement> createdElements = new java.util.ArrayList<>();
-                                        if (rootSemantic != null) {
-                                            org.eclipse.sirius.diagram.DDiagramElement rootDE = DiagramServices
-                                                    .createContainer(session, diagramName, rootSemantic,
-                                                            "LAB Logical Component");
-                                            if (rootDE == null) {
-                                                rootDE = DiagramServices.createContainer(session, diagramName,
-                                                        rootSemantic,
-                                                        "Logical Component");
-                                            }
-                                            if (rootDE != null) {
-                                                createdElements.add(rootDE);
-                                            }
-                                        }
-
-                                        // STEP 2: Place target component nested inside root
-                                        org.polarsys.capella.core.data.cs.Part partToInsert = null;
-                                        if (!targetComp.getRepresentingParts().isEmpty()) {
-                                            partToInsert = targetComp.getRepresentingParts().get(0);
-                                        }
-                                        org.eclipse.emf.ecore.EObject parentSemantic = rootSemantic;
-
-                                        org.eclipse.sirius.diagram.DDiagramElement targetDE = null;
-                                        if (partToInsert != null) {
-                                            targetDE = DiagramServices.createContainerNested(session,
-                                                    diagramName, parentSemantic,
-                                                    partToInsert, "LAB Logical Component");
-                                            if (targetDE == null) {
-                                                targetDE = DiagramServices.createContainerNested(session,
-                                                        diagramName, parentSemantic,
-                                                        partToInsert, "Logical Component");
-                                            }
-                                        } else {
-                                            targetDE = DiagramServices.createContainerNested(session,
-                                                    diagramName, parentSemantic,
-                                                    targetComp, "LAB Logical Component");
-                                            if (targetDE == null) {
-                                                targetDE = DiagramServices.createContainerNested(session,
-                                                        diagramName, parentSemantic,
-                                                        targetComp, "Logical Component");
-                                            }
-                                        }
-                                        if (targetDE != null) {
-                                            createdElements.add(targetDE);
-                                        }
-
-                                        // STEP 3: Insert allocated functions nested inside TARGET
-                                        org.eclipse.emf.ecore.EObject functionParentSemantic = (partToInsert != null)
-                                                ? partToInsert
-                                                : targetComp;
-                                        for (org.polarsys.capella.core.data.fa.AbstractFunction func : targetComp
-                                                .getAllocatedFunctions()) {
-                                            org.eclipse.sirius.diagram.DDiagramElement de = DiagramServices
-                                                    .createNodeNested(session, diagramName,
-                                                            functionParentSemantic, func, "LAB Logical Function");
-                                            if (de == null) {
-                                                de = DiagramServices.createNodeNested(session, diagramName,
-                                                        functionParentSemantic, func, "Logical Function");
-                                            }
-                                            if (de != null) {
-                                                createdElements.add(de);
-                                            }
-                                        }
-
-                                        // FORCE VISIBILITY
-                                        for (org.eclipse.sirius.diagram.DDiagramElement de : createdElements) {
-                                            if (de != null)
-                                                de.setVisible(true);
-                                        }
-
-                                        DiagramServices.forceRefreshDiagram(session, diagramName);
-                                        session.save(new NullProgressMonitor());
-                                        result[0] = "SUCCESS: Created LAB diagram '" + diagramName + "'.";
-                                    } else {
-                                        result[0] = "ERROR: Target component not found in LA: " + targetComponentName;
-                                        return;
                                     }
                                 }
+
+                                // FORCE VISIBILITY
+                                for (org.eclipse.sirius.diagram.DDiagramElement de : createdElements) {
+                                    if (de != null)
+                                        de.setVisible(true);
+                                }
+
+                                DiagramServices.forceRefreshDiagram(session, diagramName);
+                                session.save(new NullProgressMonitor());
+                                result[0] = "SUCCESS: Created LAB diagram '" + diagramName + "'.";
                             } catch (Exception e) {
                                 e.printStackTrace();
                                 result[0] = "ERROR: " + e.getMessage();
