@@ -20,6 +20,23 @@ import org.polarsys.capella.core.data.ctx.SystemFunction;
  */
 public class CapellaEntryPoint {
 
+    /**
+     * Executes a runnable on the UI thread if the workbench is running,
+     * otherwise executes it directly (e.g., in headless CI environments).
+     */
+    private void runSafe(Runnable runnable) {
+        try {
+            if (PlatformUI.isWorkbenchRunning()) {
+                PlatformUI.getWorkbench().getDisplay().syncExec(runnable);
+            } else {
+                runnable.run();
+            }
+        } catch (Exception e) {
+            // Fallback for headless environments where PlatformUI might fail
+            runnable.run();
+        }
+    }
+
     public String ping() {
         return "Pong from modular Capella Hands! \ud83c\udfaf";
     }
@@ -37,7 +54,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -112,7 +129,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -169,7 +186,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -220,6 +237,71 @@ public class CapellaEntryPoint {
         }
     }
 
+    public String createSystemComponent(final String name) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            runSafe(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                            .getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create System Component") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+                                    org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
+                                            .findSystemAnalysis(project);
+                                    if (sa == null) {
+                                        result[0] = "ERROR: System Analysis not found.";
+                                        return;
+                                    }
+                                    org.polarsys.capella.core.data.ctx.SystemComponent mainSystem = (org.polarsys.capella.core.data.ctx.SystemComponent) sa
+                                            .getSystem();
+                                    if (mainSystem == null) {
+                                        result[0] = "ERROR: Main System not found.";
+                                        return;
+                                    }
+
+                                    // 1. Create the Semantic Element (Type)
+                                    org.polarsys.capella.core.data.ctx.SystemComponent component = org.polarsys.capella.core.data.ctx.CtxFactory.eINSTANCE
+                                            .createSystemComponent();
+                                    component.setName(name);
+                                    mainSystem.getOwnedSystemComponents().add(component);
+
+                                    // 2. Create the Part (Instance) - REQUIRED for visibility in tree/diagrams
+                                    org.polarsys.capella.core.data.cs.Part part = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                            .createPart();
+                                    part.setName(name);
+                                    part.setAbstractType(component);
+                                    mainSystem.getOwnedFeatures().add(part);
+
+                                    result[0] = "SUCCESS: Created System Component and Part '" + name + "'.";
+                                }
+                            });
+                    session.save(new NullProgressMonitor());
+                    // Force Eclipse workspace refresh
+                    try {
+                        org.eclipse.core.resources.ResourcesPlugin.getWorkspace().getRoot()
+                                .refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, null);
+                    } catch (Exception re) {
+                        System.err.println("[JAVA] Refresh failed: " + re.getMessage());
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
     public String createSystemFunction(final String name) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
@@ -227,7 +309,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -271,7 +353,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -289,7 +371,7 @@ public class CapellaEntryPoint {
                                         org.polarsys.capella.core.data.ctx.SystemComponent sc = ModelHelper
                                                 .findSystemComponentByName(sa, componentName);
 
-                                         if (sf != null && sc != null) {
+                                        if (sf != null && sc != null) {
                                             // Any SystemComponent in SA (System or Actor) is a valid allocation target
                                             org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation alloc = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
                                                     .createComponentFunctionalAllocation();
@@ -351,7 +433,7 @@ public class CapellaEntryPoint {
 
     public String createCapellaProject(String projectName) {
         final String[] result = new String[1];
-        PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+        runSafe(() -> {
             try {
                 org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper helper = new org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper(
                         true, true);
@@ -378,7 +460,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
@@ -661,7 +743,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -731,7 +813,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -798,7 +880,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
@@ -851,7 +933,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
@@ -909,7 +991,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
@@ -1002,16 +1084,18 @@ public class CapellaEntryPoint {
 
                                 // Keep diagram synchronized for now to ensure GMF notation is created
                                 // org.eclipse.sirius.diagram.DDiagram diagramObj = DiagramServices
-                                //         .getAbstractDDiagram(session, diagramName);
+                                // .getAbstractDDiagram(session, diagramName);
                                 // if (diagramObj != null) {
-                                //     DiagramServices.unsynchronize(diagramObj);
+                                // DiagramServices.unsynchronize(diagramObj);
                                 // }
 
                                 // 2. Ensure ROOT SYSTEM is on canvas first (after unsync so it persists)
-                                org.eclipse.sirius.diagram.DDiagramElement rootDE = DiagramServices.createContainer(session, diagramName, parentSemantic, "System System");
+                                org.eclipse.sirius.diagram.DDiagramElement rootDE = DiagramServices
+                                        .createContainer(session, diagramName, parentSemantic, "System System");
 
                                 java.util.List<org.eclipse.sirius.diagram.DDiagramElement> createdElements = new java.util.ArrayList<>();
-                                if (rootDE != null) createdElements.add(rootDE);
+                                if (rootDE != null)
+                                    createdElements.add(rootDE);
 
                                 // Map to track specialized containers for nesting
                                 java.util.Map<org.eclipse.emf.ecore.EObject, org.eclipse.sirius.diagram.DDiagramElement> specializedContainers = new java.util.HashMap<>();
@@ -1035,12 +1119,15 @@ public class CapellaEntryPoint {
                                                 actorSemantic = sc.getRepresentingParts().get(0);
                                             }
                                             org.eclipse.sirius.diagram.DDiagramElement actorDE = DiagramServices
-                                                    .createContainer(session, diagramName, actorSemantic, "System Actors");
+                                                    .createContainer(session, diagramName, actorSemantic,
+                                                            "System Actors");
                                             if (actorDE == null)
-                                                actorDE = DiagramServices.createContainer(session, diagramName, actorSemantic, "CA Actor");
+                                                actorDE = DiagramServices.createContainer(session, diagramName,
+                                                        actorSemantic, "CA Actor");
                                             if (actorDE == null)
-                                                actorDE = DiagramServices.createContainer(session, diagramName, actorSemantic, "Actor");
-                                            
+                                                actorDE = DiagramServices.createContainer(session, diagramName,
+                                                        actorSemantic, "Actor");
+
                                             if (actorDE != null) {
                                                 createdElements.add(actorDE);
                                                 specializedContainers.put(sc, actorDE);
@@ -1057,16 +1144,26 @@ public class CapellaEntryPoint {
                                     if (objSAB instanceof org.polarsys.capella.core.data.fa.AbstractFunction) {
                                         org.polarsys.capella.core.data.fa.AbstractFunction f = (org.polarsys.capella.core.data.fa.AbstractFunction) objSAB;
                                         if (f.getName() != null && !f.getName().contains("Root")) {
-                                            
-                                            org.eclipse.emf.ecore.EObject parentSemanticForFunction = parentSemantic; // default to main System box
-                                            
+
+                                            org.eclipse.emf.ecore.EObject parentSemanticForFunction = parentSemantic; // default
+                                                                                                                      // to
+                                                                                                                      // main
+                                                                                                                      // System
+                                                                                                                      // box
+
                                             // Check if it's allocated to an Actor instead
-                                            if (!f.getComponentFunctionalAllocations().isEmpty() || !f.getAllocationBlocks().isEmpty()) {
-                                                for (org.polarsys.capella.core.data.fa.AbstractFunctionalBlock block : f.getAllocationBlocks()) {
-                                                    if (block instanceof org.polarsys.capella.core.data.ctx.SystemComponent && ((org.polarsys.capella.core.data.ctx.SystemComponent) block).isActor()) {
+                                            if (!f.getComponentFunctionalAllocations().isEmpty()
+                                                    || !f.getAllocationBlocks().isEmpty()) {
+                                                for (org.polarsys.capella.core.data.fa.AbstractFunctionalBlock block : f
+                                                        .getAllocationBlocks()) {
+                                                    if (block instanceof org.polarsys.capella.core.data.ctx.SystemComponent
+                                                            && ((org.polarsys.capella.core.data.ctx.SystemComponent) block)
+                                                                    .isActor()) {
                                                         parentSemanticForFunction = block;
-                                                        if (!((org.polarsys.capella.core.data.ctx.SystemComponent) block).getRepresentingParts().isEmpty()) {
-                                                            parentSemanticForFunction = ((org.polarsys.capella.core.data.ctx.SystemComponent) block).getRepresentingParts().get(0);
+                                                        if (!((org.polarsys.capella.core.data.ctx.SystemComponent) block)
+                                                                .getRepresentingParts().isEmpty()) {
+                                                            parentSemanticForFunction = ((org.polarsys.capella.core.data.ctx.SystemComponent) block)
+                                                                    .getRepresentingParts().get(0);
                                                         }
                                                         break;
                                                     }
@@ -1074,15 +1171,19 @@ public class CapellaEntryPoint {
                                             }
 
                                             // Try to find the container in our map for faster/reliable nesting
-                                            org.eclipse.sirius.diagram.DDiagramElement parentDE = specializedContainers.get(parentSemanticForFunction);
-                                            
+                                            org.eclipse.sirius.diagram.DDiagramElement parentDE = specializedContainers
+                                                    .get(parentSemanticForFunction);
+
                                             org.eclipse.sirius.diagram.DDiagramElement de;
                                             if (parentDE instanceof org.eclipse.sirius.diagram.DNodeContainer) {
                                                 // Create node nested directly in the found container
-                                                de = DiagramServices.createNodeNestedInContainer(session, diagramName, (org.eclipse.sirius.diagram.DNodeContainer) parentDE, f, "CA System Function");
+                                                de = DiagramServices.createNodeNestedInContainer(session, diagramName,
+                                                        (org.eclipse.sirius.diagram.DNodeContainer) parentDE, f,
+                                                        "CA System Function");
                                             } else {
                                                 // Fallback to searching
-                                                de = DiagramServices.createNodeNested(session, diagramName, parentSemanticForFunction, f, "CA System Function");
+                                                de = DiagramServices.createNodeNested(session, diagramName,
+                                                        parentSemanticForFunction, f, "CA System Function");
                                             }
 
                                             if (de != null) {
@@ -1102,10 +1203,11 @@ public class CapellaEntryPoint {
 
                                 System.out.println("[JAVA] 🔄 Final routing refresh...");
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
-                                
+
                                 session.save(new NullProgressMonitor());
                                 result[0] = "SUCCESS: Created SAB diagram '" + diagramName
-                                        + "' with component '" + targetComponentName + "'. Check elements: " + createdElements.size();
+                                        + "' with component '" + targetComponentName + "'. Check elements: "
+                                        + createdElements.size();
                             } catch (Exception e) {
                                 System.err.println("[JAVA] ❌ ERROR in diagram creation: " + e.getMessage());
                                 e.printStackTrace();
@@ -1138,14 +1240,14 @@ public class CapellaEntryPoint {
         }
     }
 
-    private String createDiagram(String diagramName, String viewpointName, String representationName) {
+    public String createDiagram(String diagramName, String viewpointName, String representationName) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
             if (session == null)
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                     EObject targetRoot = null;
@@ -1303,7 +1405,7 @@ public class CapellaEntryPoint {
                 return "ERROR: No active session.";
 
             final String[] result = new String[1];
-            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
