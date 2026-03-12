@@ -272,4 +272,145 @@ public class ModelHelper {
         }
         return null;
     }
+
+    /**
+     * Searches both System Analysis and Logical Architecture for an AbstractFunction
+     * by name. Returns the first match found.
+     */
+    public static org.polarsys.capella.core.data.fa.AbstractFunction findAbstractFunctionInProject(
+            org.polarsys.capella.core.data.capellamodeller.Project project, String name) {
+        if (project == null || name == null)
+            return null;
+
+        // Search SA
+        org.polarsys.capella.core.data.ctx.SystemAnalysis sa = findSystemAnalysis(project);
+        if (sa != null) {
+            org.eclipse.emf.common.util.TreeIterator<EObject> it = sa.eAllContents();
+            while (it.hasNext()) {
+                EObject obj = it.next();
+                if (obj instanceof org.polarsys.capella.core.data.fa.AbstractFunction) {
+                    org.polarsys.capella.core.data.fa.AbstractFunction f =
+                            (org.polarsys.capella.core.data.fa.AbstractFunction) obj;
+                    if (name.equals(f.getName()))
+                        return f;
+                }
+            }
+        }
+
+        // Search LA
+        org.polarsys.capella.core.data.la.LogicalArchitecture la = findLogicalArchitecture(project);
+        if (la != null) {
+            org.eclipse.emf.common.util.TreeIterator<EObject> it = la.eAllContents();
+            while (it.hasNext()) {
+                EObject obj = it.next();
+                if (obj instanceof org.polarsys.capella.core.data.fa.AbstractFunction) {
+                    org.polarsys.capella.core.data.fa.AbstractFunction f =
+                            (org.polarsys.capella.core.data.fa.AbstractFunction) obj;
+                    if (name.equals(f.getName()))
+                        return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets or creates a FunctionOutputPort on the given function.
+     * Uses AbstractFunction.getOutputs() which is the Capella 6 API.
+     */
+    public static org.polarsys.capella.core.data.fa.FunctionOutputPort getOrCreateFunctionOutputPort(
+            org.polarsys.capella.core.data.fa.AbstractFunction fn, String portName) {
+        // getOutputs() returns the list of FunctionOutputPort owned by this function
+        for (Object obj : fn.getOutputs()) {
+            if (obj instanceof org.polarsys.capella.core.data.fa.FunctionOutputPort) {
+                return (org.polarsys.capella.core.data.fa.FunctionOutputPort) obj;
+            }
+        }
+        org.polarsys.capella.core.data.fa.FunctionOutputPort fop =
+                org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE.createFunctionOutputPort();
+        fop.setName(portName);
+        fn.getOutputs().add(fop);
+        return fop;
+    }
+
+    /**
+     * Gets or creates a FunctionInputPort on the given function.
+     * Uses AbstractFunction.getInputs() which is the Capella 6 API.
+     */
+    public static org.polarsys.capella.core.data.fa.FunctionInputPort getOrCreateFunctionInputPort(
+            org.polarsys.capella.core.data.fa.AbstractFunction fn, String portName) {
+        // getInputs() returns the list of FunctionInputPort owned by this function
+        for (Object obj : fn.getInputs()) {
+            if (obj instanceof org.polarsys.capella.core.data.fa.FunctionInputPort) {
+                return (org.polarsys.capella.core.data.fa.FunctionInputPort) obj;
+            }
+        }
+        org.polarsys.capella.core.data.fa.FunctionInputPort fip =
+                org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE.createFunctionInputPort();
+        fip.setName(portName);
+        fn.getInputs().add(fip);
+        return fip;
+    }
+
+    /**
+     * Gets or creates a ComponentPort (kind=FLOW) on the given component.
+     * ComponentPort lives in the fa package; components expose it via getContainedComponentPorts().
+     * NOTE: kind is set but orientation (CommunicationLinkKind) is intentionally dropped
+     * because it is not a direct attribute on ComponentPort in Capella 6.
+     */
+    public static org.polarsys.capella.core.data.fa.ComponentPort getOrCreateComponentPort(
+            org.polarsys.capella.core.data.cs.Component component, String portName,
+            org.polarsys.capella.core.data.fa.ComponentPortKind kind) {
+        // getContainedComponentPorts() returns EList<ComponentPort> -- correct in Capella 6
+        for (org.polarsys.capella.core.data.fa.ComponentPort p : component.getContainedComponentPorts()) {
+            if (portName.equals(p.getName()))
+                return p;
+        }
+        org.polarsys.capella.core.data.fa.ComponentPort port =
+                org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE.createComponentPort();
+        port.setName(portName);
+        port.setKind(kind);
+        component.getContainedComponentPorts().add(port);
+        return port;
+    }
+
+    /**
+     * Finds a PhysicalComponent (NODE nature) by name within the Physical Architecture.
+     */
+    public static org.polarsys.capella.core.data.pa.PhysicalComponent findNodePhysicalComponentByName(
+            org.polarsys.capella.core.data.pa.PhysicalArchitecture pa, String name) {
+        if (pa == null || name == null) return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = pa.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                org.polarsys.capella.core.data.pa.PhysicalComponent pc =
+                        (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                if (name.equals(pc.getName())
+                        && pc.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE)
+                    return pc;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds a PhysicalComponent (BEHAVIOR nature) by name within the Physical Architecture.
+     */
+    public static org.polarsys.capella.core.data.pa.PhysicalComponent findBehaviorPhysicalComponentByName(
+            org.polarsys.capella.core.data.pa.PhysicalArchitecture pa, String name) {
+        if (pa == null || name == null) return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = pa.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                org.polarsys.capella.core.data.pa.PhysicalComponent pc =
+                        (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                if (name.equals(pc.getName())
+                        && pc.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR)
+                    return pc;
+            }
+        }
+        return null;
+    }
 }

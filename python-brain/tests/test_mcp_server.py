@@ -26,6 +26,14 @@ def mock_capella_hands():
         mock_hands.createPhysicalArchitectureBlank.return_value = "SUCCESS: Created diagram 'My PAB'"
         mock_hands.createNodePC.return_value = "SUCCESS: Created Node PC 'My Node' on diagram 'My PAB' at root level."
         mock_hands.createBehaviourNodePC.return_value = "SUCCESS: Created Behaviour Node PC 'My Behav' inside 'My Node' and added to diagram 'My PAB'."
+
+        # Phase 1: Wiring methods
+        mock_hands.createFunctionalExchange.return_value = "SUCCESS: Created FunctionalExchange 'user target obj' from 'Set Target Temperature' to 'Calculate Heating Required'."
+        mock_hands.createComponentExchange.return_value = "SUCCESS: Created ComponentExchange 'user input path' from 'Homeowner' to 'System'."
+        mock_hands.createPhysicalLink.return_value = "SUCCESS: Created PhysicalLink 'CAN Bus' from 'ECU Main Board' to 'Sensor Node'."
+        mock_hands.transitionEntireLayer.return_value = "SUCCESS: Transitioned 3 elements from System Analysis to Logical Architecture."
+        mock_hands.allocateFunctionalExchangeToComponentExchange.return_value = "SUCCESS: Allocated FunctionalExchange 'user target obj' to ComponentExchange 'user input path'."
+        mock_hands.deployBehaviorPcToNodePc.return_value = "SUCCESS: Deployed Behavior PC 'ThermostatCtrl_SW' onto Node PC 'ECU Main Board'."
         
         yield mock_hands
 
@@ -100,117 +108,88 @@ async def test_disconnected_error(disconnected_capella_hands):
     
     assert "ERROR: Not connected to Capella" in result[0].text
 
-import asyncio
-import pytest
-from unittest.mock import MagicMock, patch
 
-# Import the tool calling logic from our server
-from mcp_server import call_tool, __name__ as mcp_server_module
 
-# Pytest fixture to mock the Py4J Gateway connection to Capella
-@pytest.fixture
-def mock_capella_hands():
-    """
-    Creates a fake Java gateway entry point (hands) so we can test the MCP Python server
-    without actually having Capella running.
-    """
-    with patch('mcp_server.hands', new_callable=MagicMock) as mock_hands:
-        
-        # Define what the fake Java methods should return when the Python server calls them
-        mock_hands.ping.return_value = "Pong from modular Capella Hands! 🎯"
-        mock_hands.createLogicalComponent.return_value = "SUCCESS: Created Logical Component 'TestLC'."
-        mock_hands.createPhysicalComponent.return_value = "SUCCESS: Created Physical Component 'TestPC'."
-        mock_hands.openSession.return_value = "SUCCESS: Session opened for TestProject"
-        mock_hands.createCapellaProject.return_value = "SUCCESS: Project 'TestProject' created."
-        mock_hands.refreshOpenDiagrams.return_value = "SUCCESS: Refresh triggered."
-        mock_hands.getModelInfo.return_value = "STATUS: Active session found: 12345"
-        mock_hands.createLogicalArchitectureBlank.return_value = "SUCCESS: Created diagram 'My LAB'"
-        mock_hands.createPhysicalArchitectureBlank.return_value = "SUCCESS: Created diagram 'My PAB'"
-        mock_hands.createNodePC.return_value = "SUCCESS: Created Node PC 'My Node' on diagram 'My PAB' at root level."
-        mock_hands.createBehaviourNodePC.return_value = "SUCCESS: Created Behaviour Node PC 'My Behav' inside 'My Node' and added to diagram 'My PAB'."
-        
-        yield mock_hands
-
-# Pytest fixture to simulate a disconnected state
-@pytest.fixture
-def disconnected_capella_hands():
-    with patch('mcp_server.hands', None):
-        yield None
+# ── PHASE 1: WIRING ─────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_ping_connected(mock_capella_hands):
-    """Test the ping tool when connected to Java"""
-    result = await call_tool("ping", {})
-    
-    assert len(result) == 1
-    assert result[0].type == "text"
-    assert "Pong" in result[0].text
-    mock_capella_hands.ping.assert_called_once()
-
-@pytest.mark.asyncio
-async def test_create_logical_component(mock_capella_hands):
-    """Test creating a logical component routes correctly to Java"""
-    args = {"name": "TestLC"}
-    result = await call_tool("create_logical_component", args)
-    
-    assert "SUCCESS" in result[0].text
-    mock_capella_hands.createLogicalComponent.assert_called_once_with("TestLC")
-
-@pytest.mark.asyncio
-async def test_create_node_pc_root(mock_capella_hands):
-    """Test creating a root level Node PC"""
+async def test_create_functional_exchange(mock_capella_hands):
+    """Test creating a functional exchange between two functions"""
     args = {
-        "diagram_name": "My PAB",
-        "name": "My Node"
+        "source_function_name": "Set Target Temperature",
+        "target_function_name": "Calculate Heating Required",
+        "name": "user target obj"
     }
-    result = await call_tool("create_node_pc", args)
-    
+    result = await call_tool("create_functional_exchange", args)
+
     assert "SUCCESS" in result[0].text
-    # mcp_server defaults parent_node_name to "" if omitted
-    mock_capella_hands.createNodePC.assert_called_once_with("My PAB", "", "My Node")
+    mock_capella_hands.createFunctionalExchange.assert_called_once_with(
+        "Set Target Temperature", "Calculate Heating Required", "user target obj"
+    )
 
 @pytest.mark.asyncio
-async def test_create_node_pc_nested(mock_capella_hands):
-    """Test creating a nested Node PC"""
+async def test_create_component_exchange(mock_capella_hands):
+    """Test creating a component exchange between two components"""
     args = {
-        "diagram_name": "My PAB",
-        "parent_node_name": "Parent Node",
-        "name": "Child Node"
+        "source_component_name": "Homeowner",
+        "target_component_name": "System",
+        "name": "user input path"
     }
-    result = await call_tool("create_node_pc", args)
-    
+    result = await call_tool("create_component_exchange", args)
+
     assert "SUCCESS" in result[0].text
-    mock_capella_hands.createNodePC.assert_called_once_with("My PAB", "Parent Node", "Child Node")
+    mock_capella_hands.createComponentExchange.assert_called_once_with(
+        "Homeowner", "System", "user input path"
+    )
 
 @pytest.mark.asyncio
-async def test_create_behaviour_node_pc(mock_capella_hands):
-    """Test creating a behaviour node PC"""
+async def test_create_physical_link(mock_capella_hands):
+    """Test creating a physical link between two Node PCs"""
     args = {
-        "diagram_name": "My PAB",
-        "parent_node_name": "My Node",
-        "name": "My Behav"
+        "source_node_name": "ECU Main Board",
+        "target_node_name": "Sensor Node",
+        "name": "CAN Bus"
     }
-    result = await call_tool("create_behaviour_node_pc", args)
-    
+    result = await call_tool("create_physical_link", args)
+
     assert "SUCCESS" in result[0].text
-    mock_capella_hands.createBehaviourNodePC.assert_called_once_with("My PAB", "My Node", "My Behav")
+    mock_capella_hands.createPhysicalLink.assert_called_once_with(
+        "ECU Main Board", "Sensor Node", "CAN Bus"
+    )
 
 @pytest.mark.asyncio
-async def test_disconnected_error(disconnected_capella_hands):
-    """Test that trying to use a tool while disconnected returns a friendly error"""
-    result = await call_tool("create_logical_component", {"name": "Test"})
-    
-    assert "ERROR: Not connected to Capella" in result[0].text
+async def test_transition_entire_layer_sa_to_la(mock_capella_hands):
+    """Test bulk transition from SA to LA"""
+    args = {"direction": "SA_TO_LA"}
+    result = await call_tool("transition_entire_layer", args)
+
+    assert "SUCCESS" in result[0].text
+    mock_capella_hands.transitionEntireLayer.assert_called_once_with("SA_TO_LA")
 
 @pytest.mark.asyncio
-async def test_unknown_tool(mock_capella_hands):
-    """Test calling a tool that doesn't exist"""
-    result = await call_tool("some_fake_tool", {})
-    
-    assert "Unknown tool" in result[0].text
-@pytest.mark.asyncio
-async def test_mock_testing_python_testbench():
-    result = await call_tool("mock_testing_python_testbench", {})
-    assert len(result) == 1
-    assert result[0].type == "text"
+async def test_allocate_functional_exchange(mock_capella_hands):
+    """Test allocating a functional exchange to a component exchange"""
+    args = {
+        "functional_exchange_name": "user target obj",
+        "component_exchange_name": "user input path"
+    }
+    result = await call_tool("allocate_functional_exchange", args)
+
     assert "SUCCESS" in result[0].text
+    mock_capella_hands.allocateFunctionalExchangeToComponentExchange.assert_called_once_with(
+        "user target obj", "user input path"
+    )
+
+@pytest.mark.asyncio
+async def test_deploy_behavior_pc(mock_capella_hands):
+    """Test deploying a Behavior PC onto a Node PC"""
+    args = {
+        "behavior_pc_name": "ThermostatCtrl_SW",
+        "node_pc_name": "ECU Main Board"
+    }
+    result = await call_tool("deploy_behavior_pc", args)
+
+    assert "SUCCESS" in result[0].text
+    mock_capella_hands.deployBehaviorPcToNodePc.assert_called_once_with(
+        "ThermostatCtrl_SW", "ECU Main Board"
+    )

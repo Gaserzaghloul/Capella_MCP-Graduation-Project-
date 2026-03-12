@@ -12,13 +12,39 @@ public class DiagramHelper {
 
     public static org.eclipse.sirius.viewpoint.description.RepresentationDescription findDescription(
             org.eclipse.sirius.business.api.session.Session session, EObject target, String descriptionName) {
+        
+        System.out.println("[JAVA] \ud83d\udd0d findDescription SEARCHING for: " + descriptionName + " on target: " + target);
+        
+        Collection<org.eclipse.sirius.viewpoint.description.Viewpoint> selectedVps = session.getSelectedViewpoints(false);
+        System.out.println("[JAVA] Active Viewpoints count: " + selectedVps.size());
+        for (org.eclipse.sirius.viewpoint.description.Viewpoint vp : selectedVps) {
+            System.out.println("[JAVA]   - VP Active: " + vp.getName() + " (" + vp.getLabel() + ")");
+        }
+
         Collection<org.eclipse.sirius.viewpoint.description.RepresentationDescription> descriptions = org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
-                .getAvailableRepresentationDescriptions(session.getSelectedViewpoints(false), target);
+                .getAvailableRepresentationDescriptions(selectedVps, target);
+        
+        System.out.println("[JAVA] Available descriptions on target: " + descriptions.size());
         for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
+            System.out.println("[JAVA]   - DESC: name='" + desc.getName() + "', label='" + desc.getLabel() + "'");
             if (descriptionName.equals(desc.getName()) || descriptionName.equals(desc.getLabel())) {
+                System.out.println("[JAVA] \u2705 EXACT MATCH found!");
                 return desc;
             }
         }
+
+        // Robust fallback: Check if descriptionName is a substring, or try standard Capella names
+        for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
+            String name = desc.getName();
+            String label = desc.getLabel();
+            if ((name != null && name.toLowerCase().contains(descriptionName.toLowerCase())) || 
+                (label != null && label.toLowerCase().contains(descriptionName.toLowerCase()))) {
+                System.out.println("[JAVA] \u2705 SUBSTRING MATCH found: " + name);
+                return desc;
+            }
+        }
+
+        System.err.println("[JAVA] \u274c No description found matching: " + descriptionName);
         return null;
     }
 
@@ -51,6 +77,16 @@ public class DiagramHelper {
     public static org.eclipse.sirius.viewpoint.DRepresentation createDiagram(
             org.eclipse.sirius.business.api.session.Session session, EObject root,
             org.eclipse.sirius.viewpoint.description.RepresentationDescription desc, String name) {
+        // Guard: if a diagram with this exact name already exists, return it instead of
+        // creating another blank duplicate (prevents empty SAB/LAB duplicates when the
+        // tool is called multiple times with the same name).
+        for (org.eclipse.sirius.viewpoint.DRepresentation existing : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                .getAllRepresentations(session)) {
+            if (name.equals(existing.getName())) {
+                System.out.println("[JAVA] ⚠️ Diagram '" + name + "' already exists – reusing existing one instead of creating a duplicate.");
+                return existing;
+            }
+        }
         org.eclipse.sirius.viewpoint.DRepresentation representation = org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
                 .createRepresentation(name, root, desc, session,
                         new NullProgressMonitor());

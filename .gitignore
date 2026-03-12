@@ -34,16 +34,17 @@ Thumbs.db
 # =========================
 
 *.log
+*.venv/
 
 # Capella local target
 capella-hands/capella.target
 # =========================
 # Temporary
 # =========================
-
+added_features.md
 *.tmp
 *.swp
-
+capella-6.0.0/
 readme_files/
 #=============
 # Python Files in capella-hands folder 

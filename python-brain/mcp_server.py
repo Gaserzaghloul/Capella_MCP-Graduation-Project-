@@ -181,20 +181,6 @@ async def list_tools() -> list[Tool]:
             }
         ),
         Tool(
-            name="create_system_component",
-            description="Create a new System Component in the active Capella model (SA layer)",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "description": "Name of the system component to create"
-                    }
-                },
-                "required": ["name"]
-            }
-        ),
-        Tool(
             name="create_system_actor",
             description="Create a new System Actor in the active Capella model (SA layer). Actors are essential for ARCADIA transitions.",
             inputSchema={
@@ -242,7 +228,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="create_sab_diagram",
-            description="Create a new System Architecture Blank (SAB) diagram and automatically populate it with a specific System Component and all its allocated functions.",
+            description="Create a new System Architecture Blank (SAB) diagram and automatically populate it with System Components and their allocated functions. If target_component_names is omitted, ALL sub-components are shown. Actors and their functions are always included.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -250,13 +236,13 @@ async def list_tools() -> list[Tool]:
                         "type": "string",
                         "description": "Name of the new SAB diagram"
                     },
-                    "target_component_name": {
+                    "target_component_names": {
                         "type": "string",
-                        "description": "Name of the System Component to show on the diagram"
+                        "description": "Optional. Comma-separated names of System Components to show (e.g. 'NavSystem, Control'). If omitted, all sub-components are shown."
                     }
                 },
-                "required": ["name", "target_component_name"]
-            }
+                "required": ["name"],
+            },
         ),
         Tool(
             name="transition_system_function",
@@ -325,6 +311,125 @@ async def list_tools() -> list[Tool]:
                     }
                 },
                 "required": ["function_name", "component_name"]
+            }
+        ),
+
+        # ── PHASE 1: WIRING ──────────────────────────────────────────────────────
+        Tool(
+            name="create_functional_exchange",
+            description="Create a Functional Exchange (green data-flow arrow) between two functions. Works across System Analysis and Logical Architecture layers. Also supports Actor-to-System connections — just pass the actor's function as source.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "source_function_name": {
+                        "type": "string",
+                        "description": "Name of the source function (where data comes FROM)"
+                    },
+                    "target_function_name": {
+                        "type": "string",
+                        "description": "Name of the target function (where data goes TO)"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Display name of the exchange (e.g. 'user target obj', 'heating command')"
+                    }
+                },
+                "required": ["source_function_name", "target_function_name", "name"]
+            }
+        ),
+        Tool(
+            name="create_component_exchange",
+            description="Create a Component Exchange (blue communication arrow) between two components. Works for SA and LA layers, including Actor-to-System connections.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "source_component_name": {
+                        "type": "string",
+                        "description": "Name of the source component"
+                    },
+                    "target_component_name": {
+                        "type": "string",
+                        "description": "Name of the target component"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Display name of the component exchange (e.g. 'heating command')"
+                    }
+                },
+                "required": ["source_component_name", "target_component_name", "name"]
+            }
+        ),
+        Tool(
+            name="create_physical_link",
+            description="Create a Physical Link (red hardware wire) between two Node PCs in the Physical Architecture Blank (PAB).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "source_node_name": {
+                        "type": "string",
+                        "description": "Name of the source Node PC"
+                    },
+                    "target_node_name": {
+                        "type": "string",
+                        "description": "Name of the target Node PC"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Display name of the physical link (e.g. 'CAN Bus', 'Ethernet')"
+                    }
+                },
+                "required": ["source_node_name", "target_node_name", "name"]
+            }
+        ),
+        Tool(
+            name="transition_entire_layer",
+            description="Bulk ARCADIA transition: moves ALL elements from one layer to the next in a single operation. Use 'SA_TO_LA' to transition all System functions and actors to Logical Architecture. Use 'LA_TO_PA' to transition all Logical Components to Physical Architecture.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "direction": {
+                        "type": "string",
+                        "enum": ["SA_TO_LA", "LA_TO_PA"],
+                        "description": "Direction of transition: 'SA_TO_LA' or 'LA_TO_PA'"
+                    }
+                },
+                "required": ["direction"]
+            }
+        ),
+        Tool(
+            name="allocate_functional_exchange",
+            description="Allocate a Functional Exchange to a Component Exchange. This creates the ARCADIA semantic binding: 'this data flow travels over this communication path.'",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "functional_exchange_name": {
+                        "type": "string",
+                        "description": "Name of the Functional Exchange"
+                    },
+                    "component_exchange_name": {
+                        "type": "string",
+                        "description": "Name of the Component Exchange to allocate it to"
+                    }
+                },
+                "required": ["functional_exchange_name", "component_exchange_name"]
+            }
+        ),
+        Tool(
+            name="deploy_behavior_pc",
+            description="Deploy a Behavior PC (software component) onto a Node PC (hardware board). Completes the LA→PA physical software-to-hardware allocation.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "behavior_pc_name": {
+                        "type": "string",
+                        "description": "Name of the Behavior PC (software component) to deploy"
+                    },
+                    "node_pc_name": {
+                        "type": "string",
+                        "description": "Name of the Node PC (hardware board) to deploy onto"
+                    }
+                },
+                "required": ["behavior_pc_name", "node_pc_name"]
             }
         )
     ]
@@ -424,11 +529,6 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = hands.createBehaviourNodePC(diagram_name, parent_node_name, component_name)
             return [TextContent(type="text", text=f"{result}")]
             
-        elif name == "create_system_component":
-            component_name = arguments.get("name")
-            result = hands.createSystemComponent(component_name)
-            return [TextContent(type="text", text=f"{result}")]
-            
         elif name == "create_system_actor":
             actor_name = arguments.get("name")
             result = hands.createSystemActor(actor_name)
@@ -447,8 +547,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         elif name == "create_sab_diagram":
             diagram_name = arguments.get("name")
-            target_component_name = arguments.get("target_component_name")
-            result = hands.createSabDiagram(diagram_name, target_component_name)
+            target_component_names = arguments.get("target_component_names", "")
+            result = hands.createSabDiagram(diagram_name, target_component_names)
             return [TextContent(type="text", text=f"{result}")]
             
         elif name == "transition_system_function":
@@ -476,6 +576,45 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = hands.allocateLogicalFunctionToLogicalComponent(function_name, component_name)
             return [TextContent(type="text", text=f"{result}")]
         
+        # ── PHASE 1: WIRING ──────────────────────────────────────────────────────
+        elif name == "create_functional_exchange":
+            source_fn = arguments.get("source_function_name")
+            target_fn = arguments.get("target_function_name")
+            exchange_name = arguments.get("name")
+            result = hands.createFunctionalExchange(source_fn, target_fn, exchange_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_component_exchange":
+            source_comp = arguments.get("source_component_name")
+            target_comp = arguments.get("target_component_name")
+            exchange_name = arguments.get("name")
+            result = hands.createComponentExchange(source_comp, target_comp, exchange_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_physical_link":
+            source_node = arguments.get("source_node_name")
+            target_node = arguments.get("target_node_name")
+            link_name = arguments.get("name")
+            result = hands.createPhysicalLink(source_node, target_node, link_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "transition_entire_layer":
+            direction = arguments.get("direction")
+            result = hands.transitionEntireLayer(direction)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "allocate_functional_exchange":
+            fe_name = arguments.get("functional_exchange_name")
+            ce_name = arguments.get("component_exchange_name")
+            result = hands.allocateFunctionalExchangeToComponentExchange(fe_name, ce_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "deploy_behavior_pc":
+            behavior_pc = arguments.get("behavior_pc_name")
+            node_pc = arguments.get("node_pc_name")
+            result = hands.deployBehaviorPcToNodePc(behavior_pc, node_pc)
+            return [TextContent(type="text", text=f"{result}")]
+
         else:
             return [TextContent(type="text", text=f"Unknown tool: {name}")]
     
