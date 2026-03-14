@@ -162,6 +162,52 @@ public class DiagramDelegator {
                                     createdElements.add(rootDE);
                                 }
 
+                                // STEP 1b: Visualize LOGICAL ACTORS on the diagram
+                                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> itActors = la
+                                        .eAllContents();
+                                while (itActors.hasNext()) {
+                                    org.eclipse.emf.ecore.EObject actorObj = itActors.next();
+                                    if (actorObj instanceof org.polarsys.capella.core.data.la.LogicalComponent) {
+                                        org.polarsys.capella.core.data.la.LogicalComponent lc = (org.polarsys.capella.core.data.la.LogicalComponent) actorObj;
+                                        if (lc.isActor()) {
+                                            System.out.println(
+                                                    "[JAVA] 📦 Visualizing Logical Actor: " + lc.getName());
+                                            EObject actorSemantic = lc;
+                                            if (!lc.getRepresentingParts().isEmpty()) {
+                                                actorSemantic = lc.getRepresentingParts().get(0);
+                                            }
+                                            org.eclipse.sirius.diagram.DDiagramElement actorDE = DiagramServices
+                                                    .createContainer(session, diagramName, actorSemantic,
+                                                            "LAB Logical Actor");
+                                            if (actorDE == null)
+                                                actorDE = DiagramServices.createContainer(session, diagramName,
+                                                        actorSemantic, "Logical Actor");
+                                            if (actorDE == null)
+                                                actorDE = DiagramServices.createContainer(session, diagramName,
+                                                        actorSemantic, "LAB Logical Component");
+
+                                            if (actorDE != null) {
+                                                createdElements.add(actorDE);
+                                                // Nest actor's allocated functions inside
+                                                EObject actorParentSemantic = actorSemantic;
+                                                for (org.polarsys.capella.core.data.fa.AbstractFunction func : lc
+                                                        .getAllocatedFunctions()) {
+                                                    org.eclipse.sirius.diagram.DDiagramElement funcDE = DiagramServices
+                                                            .createNodeNested(session, diagramName,
+                                                                    actorParentSemantic, func,
+                                                                    "LAB Logical Function");
+                                                    if (funcDE == null)
+                                                        funcDE = DiagramServices.createNodeNested(session,
+                                                                diagramName, actorParentSemantic, func,
+                                                                "Logical Function");
+                                                    if (funcDE != null)
+                                                        createdElements.add(funcDE);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // STEP 2: Process multiple components
                                 if (targetComponentNames != null && !targetComponentNames.trim().isEmpty()) {
                                     String[] names = targetComponentNames.split(",");
