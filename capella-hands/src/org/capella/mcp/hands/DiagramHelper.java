@@ -12,10 +12,12 @@ public class DiagramHelper {
 
     public static org.eclipse.sirius.viewpoint.description.RepresentationDescription findDescription(
             org.eclipse.sirius.business.api.session.Session session, EObject target, String descriptionName) {
-        
-        System.out.println("[JAVA] \ud83d\udd0d findDescription SEARCHING for: " + descriptionName + " on target: " + target);
-        
-        Collection<org.eclipse.sirius.viewpoint.description.Viewpoint> selectedVps = session.getSelectedViewpoints(false);
+
+        System.out.println(
+                "[JAVA] \ud83d\udd0d findDescription SEARCHING for: " + descriptionName + " on target: " + target);
+
+        Collection<org.eclipse.sirius.viewpoint.description.Viewpoint> selectedVps = session
+                .getSelectedViewpoints(false);
         System.out.println("[JAVA] Active Viewpoints count: " + selectedVps.size());
         for (org.eclipse.sirius.viewpoint.description.Viewpoint vp : selectedVps) {
             System.out.println("[JAVA]   - VP Active: " + vp.getName() + " (" + vp.getLabel() + ")");
@@ -23,7 +25,7 @@ public class DiagramHelper {
 
         Collection<org.eclipse.sirius.viewpoint.description.RepresentationDescription> descriptions = org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
                 .getAvailableRepresentationDescriptions(selectedVps, target);
-        
+
         System.out.println("[JAVA] Available descriptions on target: " + descriptions.size());
         for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
             System.out.println("[JAVA]   - DESC: name='" + desc.getName() + "', label='" + desc.getLabel() + "'");
@@ -33,12 +35,13 @@ public class DiagramHelper {
             }
         }
 
-        // Robust fallback: Check if descriptionName is a substring, or try standard Capella names
+        // Robust fallback: Check if descriptionName is a substring, or try standard
+        // Capella names
         for (org.eclipse.sirius.viewpoint.description.RepresentationDescription desc : descriptions) {
             String name = desc.getName();
             String label = desc.getLabel();
-            if ((name != null && name.toLowerCase().contains(descriptionName.toLowerCase())) || 
-                (label != null && label.toLowerCase().contains(descriptionName.toLowerCase()))) {
+            if ((name != null && name.toLowerCase().contains(descriptionName.toLowerCase())) ||
+                    (label != null && label.toLowerCase().contains(descriptionName.toLowerCase()))) {
                 System.out.println("[JAVA] \u2705 SUBSTRING MATCH found: " + name);
                 return desc;
             }
@@ -65,12 +68,22 @@ public class DiagramHelper {
     }
 
     public static void refreshAll(org.eclipse.sirius.business.api.session.Session session) {
-        PlatformUI.getWorkbench().getDisplay().asyncExec(() -> {
-            for (org.eclipse.sirius.viewpoint.DRepresentation representation : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
-                    .getAllRepresentations(session)) {
-                org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(representation,
-                        new NullProgressMonitor());
-            }
+        // Use syncExec + RecordingCommand so all EMF mutations from Sirius sync
+        // happen inside a write transaction, preventing IllegalStateException.
+        PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+            org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                    .getTransactionalEditingDomain();
+            domain.getCommandStack().execute(
+                    new org.eclipse.emf.transaction.RecordingCommand(domain, "Refresh All Diagrams") {
+                        @Override
+                        protected void doExecute() {
+                            for (org.eclipse.sirius.viewpoint.DRepresentation representation : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                                    .getAllRepresentations(session)) {
+                                org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(representation,
+                                        new NullProgressMonitor());
+                            }
+                        }
+                    });
         });
     }
 
@@ -83,7 +96,8 @@ public class DiagramHelper {
         for (org.eclipse.sirius.viewpoint.DRepresentation existing : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
                 .getAllRepresentations(session)) {
             if (name.equals(existing.getName())) {
-                System.out.println("[JAVA] ⚠️ Diagram '" + name + "' already exists – reusing existing one instead of creating a duplicate.");
+                System.out.println("[JAVA] ⚠️ Diagram '" + name
+                        + "' already exists – reusing existing one instead of creating a duplicate.");
                 return existing;
             }
         }
@@ -91,8 +105,18 @@ public class DiagramHelper {
                 .createRepresentation(name, root, desc, session,
                         new NullProgressMonitor());
         if (representation != null) {
-            org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(representation,
-                    new NullProgressMonitor());
+            // Wrap refresh inside a write transaction to prevent IllegalStateException
+            final org.eclipse.sirius.viewpoint.DRepresentation finalRep = representation;
+            org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                    .getTransactionalEditingDomain();
+            domain.getCommandStack().execute(
+                    new org.eclipse.emf.transaction.RecordingCommand(domain, "Initial Diagram Refresh") {
+                        @Override
+                        protected void doExecute() {
+                            org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(finalRep,
+                                    new NullProgressMonitor());
+                        }
+                    });
         }
         return representation;
     }

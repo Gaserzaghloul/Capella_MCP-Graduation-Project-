@@ -716,12 +716,22 @@ public class CapellaEntryPoint {
                         }
                     });
 
-                    // Refresh and open diagram OUTSIDE the transaction so GMF layout engine runs
+                    // Refresh inside a write transaction to prevent IllegalStateException
+                    // when Sirius tries to update DEdge labels during synchronization.
                     org.eclipse.sirius.diagram.DDiagram labDiagram = DiagramServices.getAbstractDDiagram(session,
                             diagramName);
                     if (labDiagram != null && result[0] != null && result[0].startsWith("SUCCESS")) {
-                        org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(labDiagram,
-                                new NullProgressMonitor());
+                        final org.eclipse.sirius.diagram.DDiagram finalDiagram = labDiagram;
+                        org.eclipse.emf.transaction.TransactionalEditingDomain domain2 = session
+                                .getTransactionalEditingDomain();
+                        domain2.getCommandStack().execute(
+                                new org.eclipse.emf.transaction.RecordingCommand(domain2, "Refresh Diagram") {
+                                    @Override
+                                    protected void doExecute() {
+                                        org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(
+                                                finalDiagram, new NullProgressMonitor());
+                                    }
+                                });
                         org.eclipse.sirius.ui.business.api.dialect.DialectUIManager.INSTANCE.openEditor(session,
                                 labDiagram, new NullProgressMonitor());
                     }

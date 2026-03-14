@@ -22,6 +22,47 @@ hands = None
 async def list_tools() -> list[Tool]:
     """List available Capella tools"""
     return [
+        # ── PRIORITY 1: CONNECTION & SESSION SETUP ──────────────────────────────
+        # These tools MUST be called first in every session. Claude should always
+        # ping, create/open a project, and open a session before any modelling work.
+        Tool(
+            name="ping",
+            description="[CALL FIRST] Verify the connection to Capella is alive. Always call this before any other tool to confirm the gateway is ready.",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        ),
+        Tool(
+            name="create_project",
+            description="[CALL SECOND if building a new model] Create a new Capella project with default settings (System Engineering, Operational Analysis, Physical Architecture enabled).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the new project to create."
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="open_session",
+            description="[CALL SECOND if opening an existing model] Open a specific Capella project (session) by name. Use this to switch between active models.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the project in the Capella Project Explorer (e.g., 'Library')"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+
+        # ── PRIORITY 2: CORE MODELLING TOOLS ────────────────────────────────────
         Tool(
             name="create_logical_component",
             description="Create a new logical component in the active Capella model (LAB layer)",
@@ -45,34 +86,6 @@ async def list_tools() -> list[Tool]:
                     "name": {
                         "type": "string",
                         "description": "Name of the new physical component"
-                    }
-                },
-                "required": ["name"]
-            }
-        ),
-        Tool(
-            name="open_session",
-            description="Open a specific Capella project (session) by name. Use this to switch between active models.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "description": "The name of the project in the Capella Project Explorer (e.g., 'Library')"
-                    }
-                },
-                "required": ["name"]
-            }
-        ),
-        Tool(
-            name="create_project",
-            description="Create a new Capella project with default settings (System Engineering, Operational Analysis, Physical Architecture enabled).",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "description": "The name of the new project to create."
                     }
                 },
                 "required": ["name"]
