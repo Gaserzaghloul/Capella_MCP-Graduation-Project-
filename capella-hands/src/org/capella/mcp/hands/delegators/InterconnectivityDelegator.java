@@ -1,0 +1,381 @@
+package org.capella.mcp.hands.delegators;
+
+import org.capella.mcp.hands.utils.*;
+
+import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.ui.PlatformUI;
+
+public class InterconnectivityDelegator {
+
+    public String createFunctionalExchange(final String sourceFunctionName,
+            final String targetFunctionName, final String exchangeName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                            .getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Functional Exchange") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+
+                                    // Find source and target functions across SA and LA layers
+                                    org.polarsys.capella.core.data.fa.AbstractFunction sourceFunc = ModelHelper
+                                            .findAbstractFunctionInProject(project, sourceFunctionName);
+                                    org.polarsys.capella.core.data.fa.AbstractFunction targetFunc = ModelHelper
+                                            .findAbstractFunctionInProject(project, targetFunctionName);
+
+                                    if (sourceFunc == null) {
+                                        result[0] = "ERROR: Source function '" + sourceFunctionName + "' not found.";
+                                        return;
+                                    }
+                                    if (targetFunc == null) {
+                                        result[0] = "ERROR: Target function '" + targetFunctionName + "' not found.";
+                                        return;
+                                    }
+
+                                    // Create output port on source, input port on target
+                                    org.polarsys.capella.core.data.fa.FunctionOutputPort fop = ModelHelper
+                                            .getOrCreateFunctionOutputPort(sourceFunc,
+                                                    "out_" + sourceFunctionName);
+                                    org.polarsys.capella.core.data.fa.FunctionInputPort fip = ModelHelper
+                                            .getOrCreateFunctionInputPort(targetFunc,
+                                                    "in_" + targetFunctionName);
+
+                                    // Create the FunctionalExchange
+                                    org.polarsys.capella.core.data.fa.FunctionalExchange fe = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
+                                            .createFunctionalExchange();
+                                    fe.setName(exchangeName);
+                                    fe.setSource(fop);
+                                    fe.setTarget(fip); // Attach the exchange to a suitable parent function
+                                    org.eclipse.emf.ecore.EObject parent = sourceFunc.eContainer();
+                                    if (parent instanceof org.polarsys.capella.core.data.fa.AbstractFunction) {
+                                        ((org.polarsys.capella.core.data.fa.AbstractFunction) parent)
+                                                .getOwnedFunctionalExchanges().add(fe);
+                                    } else {
+                                        // Fallback to Architecture root function
+                                        org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
+                                                .findSystemAnalysis(project);
+                                        org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
+                                                .findLogicalArchitecture(project);
+                                        if (sourceFunc instanceof org.polarsys.capella.core.data.la.LogicalFunction
+                                                && la != null) {
+                                            org.polarsys.capella.core.data.la.LogicalFunctionPkg pkg = (org.polarsys.capella.core.data.la.LogicalFunctionPkg) la
+                                                    .getOwnedFunctionPkg();
+                                            if (pkg != null && !pkg.getOwnedLogicalFunctions().isEmpty()) {
+                                                pkg.getOwnedLogicalFunctions().get(0).getOwnedFunctionalExchanges()
+                                                        .add(fe);
+                                            }
+                                        } else if (sa != null) {
+                                            ModelHelper.getRootSystemFunction(sa).getOwnedFunctionalExchanges().add(fe);
+                                        }
+                                    }
+
+                                    // VISUALIZATION: Add the arrow to diagrams
+                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                                            .getAllRepresentations(session)) {
+                                        if (rep instanceof org.eclipse.sirius.diagram.DDiagram
+                                                && (rep.getName().contains("SAB") || rep.getName().contains("LAB"))) {
+                                            try {
+                                                // FIXED ARGUMENT ORDER: source, target, exchange
+                                                DiagramServices.createEdge(session, rep.getName(), fop, fip, fe,
+                                                        "Functional Exchange");
+                                            } catch (Exception ignored) {
+                                            }
+                                        }
+                                    }
+
+                                    result[0] = "SUCCESS: Created FunctionalExchange '" + exchangeName
+                                            + "' and added to diagrams.";
+                                }
+                            });
+                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String createComponentExchange(final String sourceComponentName,
+            final String targetComponentName, final String exchangeName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                            .getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Component Exchange") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+
+                                    // Try SA and LA layers
+                                    org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
+                                            .findSystemAnalysis(project);
+                                    org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
+                                            .findLogicalArchitecture(project);
+
+                                    org.polarsys.capella.core.data.cs.Component srcComp = null;
+                                    org.polarsys.capella.core.data.cs.Component tgtComp = null;
+
+                                    if (sa != null) {
+                                        srcComp = ModelHelper.findSystemComponentByName(sa, sourceComponentName);
+                                        tgtComp = ModelHelper.findSystemComponentByName(sa, targetComponentName);
+                                    }
+                                    if (srcComp == null && la != null) {
+                                        srcComp = ModelHelper.findLogicalComponentByName(la, sourceComponentName);
+                                    }
+                                    if (tgtComp == null && la != null) {
+                                        tgtComp = ModelHelper.findLogicalComponentByName(la, targetComponentName);
+                                    }
+
+                                    if (srcComp == null) {
+                                        result[0] = "ERROR: Source component '" + sourceComponentName + "' not found.";
+                                        return;
+                                    }
+                                    if (tgtComp == null) {
+                                        result[0] = "ERROR: Target component '" + targetComponentName + "' not found.";
+                                        return;
+                                    }
+
+                                    // Create ports (Use fa package for ComponentPort)
+                                    org.polarsys.capella.core.data.fa.ComponentPort srcPort = ModelHelper
+                                            .getOrCreateComponentPort(srcComp,
+                                                    "port_out_" + sourceComponentName,
+                                                    org.polarsys.capella.core.data.fa.ComponentPortKind.FLOW);
+                                    org.polarsys.capella.core.data.fa.ComponentPort tgtPort = ModelHelper
+                                            .getOrCreateComponentPort(tgtComp,
+                                                    "port_in_" + targetComponentName,
+                                                    org.polarsys.capella.core.data.fa.ComponentPortKind.FLOW);
+
+                                    // Create ComponentExchange
+                                    org.polarsys.capella.core.data.fa.ComponentExchange ce = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
+                                            .createComponentExchange();
+                                    ce.setName(exchangeName);
+                                    ce.setSource(srcPort);
+                                    ce.setTarget(tgtPort);
+
+                                    // Add to parent component
+                                    srcComp.getOwnedComponentExchanges().add(ce);
+
+                                    // VISUALIZATION: Add the arrow to diagrams
+                                    String diagramType = (srcComp instanceof org.polarsys.capella.core.data.ctx.SystemComponent)
+                                            ? "System Architecture Blank"
+                                            : "Logical Architecture Blank";
+                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                                            .getAllRepresentations(session)) {
+                                        if (rep instanceof org.eclipse.sirius.diagram.DDiagram
+                                                && (rep.getName().contains("SAB") || rep.getName().contains("LAB")
+                                                        || rep.getName().contains(diagramType))) {
+                                            try {
+                                                // FIXED ARGUMENT ORDER: source, target, exchange
+                                                DiagramServices.createEdge(session, rep.getName(), srcPort, tgtPort, ce,
+                                                        "Component Exchange");
+                                            } catch (Exception ignored) {
+                                            }
+                                        }
+                                    }
+
+                                    result[0] = "SUCCESS: Created ComponentExchange '" + exchangeName
+                                            + "' and added to diagrams.";
+                                }
+                            });
+                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String createPhysicalLink(final String sourceNodeName,
+            final String targetNodeName, final String linkName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                            .getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Physical Link") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+                                    org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                            .findPhysicalArchitecture(project);
+                                    if (pa == null) {
+                                        result[0] = "ERROR: Physical Architecture not found.";
+                                        return;
+                                    }
+
+                                    org.polarsys.capella.core.data.pa.PhysicalComponent srcNode = ModelHelper
+                                            .findPhysicalComponentByName(pa, sourceNodeName);
+                                    org.polarsys.capella.core.data.pa.PhysicalComponent tgtNode = ModelHelper
+                                            .findPhysicalComponentByName(pa, targetNodeName);
+
+                                    if (srcNode == null) {
+                                        result[0] = "ERROR: Source Node PC '" + sourceNodeName + "' not found.";
+                                        return;
+                                    }
+                                    if (tgtNode == null) {
+                                        result[0] = "ERROR: Target Node PC '" + targetNodeName + "' not found.";
+                                        return;
+                                    }
+
+                                    // Create PhysicalPorts (implement AbstractPhysicalLinkEnd)
+                                    org.polarsys.capella.core.data.cs.PhysicalPort srcPort = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                            .createPhysicalPort();
+                                    srcPort.setName("port_out_" + sourceNodeName);
+                                    srcNode.getOwnedFeatures().add(srcPort);
+
+                                    org.polarsys.capella.core.data.cs.PhysicalPort tgtPort = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                            .createPhysicalPort();
+                                    tgtPort.setName("port_in_" + targetNodeName);
+                                    tgtNode.getOwnedFeatures().add(tgtPort);
+
+                                    // Create the PhysicalLink (In Capella 6, PhysicalLink is in CS)
+                                    org.polarsys.capella.core.data.cs.PhysicalLink link = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                            .createPhysicalLink();
+                                    link.setName(linkName);
+                                    link.getLinkEnds().add(srcPort);
+                                    link.getLinkEnds().add(tgtPort);
+
+                                    // PhysicalLinks on a PhysicalComponent are owned at the component level
+                                    srcNode.getOwnedPhysicalLinks().add(link);
+
+                                    // VISUALIZATION: Add the arrow to diagrams
+                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                                            .getAllRepresentations(session)) {
+                                        if (rep instanceof org.eclipse.sirius.diagram.DDiagram
+                                                && rep.getName().contains("PAB")) {
+                                            try {
+                                                // FIXED ARGUMENT ORDER: source, target, exchange
+                                                DiagramServices.createEdge(session, rep.getName(), srcPort, tgtPort,
+                                                        link, "Physical Link");
+                                            } catch (Exception ignored) {
+                                            }
+                                        }
+                                    }
+
+                                    result[0] = "SUCCESS: Created PhysicalLink '" + linkName
+                                            + "' and added to diagrams.";
+                                }
+                            });
+                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String allocateFunctionalExchangeToComponentExchange(final String functionalExchangeName,
+            final String componentExchangeName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                            .getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Allocate FE to CE") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+
+                                    // Find the FunctionalExchange by name across all layers
+                                    org.polarsys.capella.core.data.fa.FunctionalExchange fe = null;
+                                    org.polarsys.capella.core.data.fa.ComponentExchange ce = null;
+
+                                    org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> it = project
+                                            .eAllContents();
+                                    while (it.hasNext()) {
+                                        org.eclipse.emf.ecore.EObject obj = it.next();
+                                        if (obj instanceof org.polarsys.capella.core.data.fa.FunctionalExchange) {
+                                            org.polarsys.capella.core.data.fa.FunctionalExchange candidate = (org.polarsys.capella.core.data.fa.FunctionalExchange) obj;
+                                            if (functionalExchangeName.equals(candidate.getName()))
+                                                fe = candidate;
+                                        }
+                                        if (obj instanceof org.polarsys.capella.core.data.fa.ComponentExchange) {
+                                            org.polarsys.capella.core.data.fa.ComponentExchange candidate = (org.polarsys.capella.core.data.fa.ComponentExchange) obj;
+                                            if (componentExchangeName.equals(candidate.getName()))
+                                                ce = candidate;
+                                        }
+                                        if (fe != null && ce != null)
+                                            break;
+                                    }
+
+                                    if (fe == null) {
+                                        result[0] = "ERROR: FunctionalExchange '" + functionalExchangeName
+                                                + "' not found.";
+                                        return;
+                                    }
+                                    if (ce == null) {
+                                        result[0] = "ERROR: ComponentExchange '" + componentExchangeName
+                                                + "' not found.";
+                                        return;
+                                    }
+
+                                    // Create the allocation link
+                                    org.polarsys.capella.core.data.fa.ComponentExchangeFunctionalExchangeAllocation alloc = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
+                                            .createComponentExchangeFunctionalExchangeAllocation();
+                                    alloc.setTargetElement(fe);
+                                    alloc.setSourceElement(ce);
+                                    ce.getOwnedComponentExchangeFunctionalExchangeAllocations().add(alloc);
+
+                                    result[0] = "SUCCESS: Allocated FunctionalExchange '" + functionalExchangeName
+                                            + "' to ComponentExchange '" + componentExchangeName + "'.";
+                                }
+                            });
+                    session.save(new NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+}

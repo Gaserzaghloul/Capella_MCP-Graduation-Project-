@@ -1,4 +1,4 @@
-package org.capella.mcp.hands;
+package org.capella.mcp.hands.utils;
 
 import java.util.Collection;
 import org.eclipse.sirius.business.api.session.Session;

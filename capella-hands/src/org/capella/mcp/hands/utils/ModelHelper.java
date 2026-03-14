@@ -1,4 +1,4 @@
-package org.capella.mcp.hands;
+package org.capella.mcp.hands.utils;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
