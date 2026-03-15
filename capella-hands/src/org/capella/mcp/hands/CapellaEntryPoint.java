@@ -25,14 +25,27 @@ public class CapellaEntryPoint {
     public String getModelInfo() {
         org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
         if (session == null)
-            return "STATUS: No managed sessions found.";
-        return "STATUS: Active session found: " + session.getID();
+            return "STATUS: No managed sessions found.\n" + SessionHelper.listOpenSessions();
+        return "STATUS: Active session found: " + session.getID() + "\n" + SessionHelper.listOpenSessions();
+    }
+    
+    public String listOpenSessions() {
+        return SessionHelper.listOpenSessions();
     }
 
     public String openSession(String projectName) {
         try {
             SessionHelper.openSession(projectName);
             return "SUCCESS: Session opened for " + projectName;
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String closeSession(String projectName) {
+        try {
+            SessionHelper.closeSession(projectName);
+            return "SUCCESS: Session closed for " + projectName;
         } catch (Exception e) {
             return "ERROR: " + e.getMessage();
         }
@@ -47,6 +60,7 @@ public class CapellaEntryPoint {
                 helper.createFullProject(projectName, null, java.util.Collections.emptyList(),
                         org.eclipse.sirius.ui.business.api.viewpoint.ViewpointSelection.getViewpoints("capella"),
                         new org.eclipse.core.runtime.NullProgressMonitor());
+                SessionHelper.setActiveProjectName(projectName);
                 result[0] = "SUCCESS: Project '" + projectName + "' created.";
                 ExecutionHelper.refreshWorkspace();
             } catch (Exception e) {

@@ -16,8 +16,54 @@ import org.eclipse.emf.common.util.URI;
  */
 public class SessionHelper {
 
+    private static String activeProjectName = null;
+
     /**
-     * Finds and returns the active Sirius session.
+     * Sets the active project name to target for subsequent operations.
+     */
+    public static void setActiveProjectName(String projectName) {
+        System.out.println("[JAVA] \ud83d\udcc1 Active project set to: " + projectName);
+        activeProjectName = projectName;
+    }
+
+    /**
+     * Lists all open sessions and indicates which one is currently active.
+     */
+    public static String listOpenSessions() {
+        Collection<Session> sessions = SessionManager.INSTANCE.getSessions();
+        if (sessions == null || sessions.isEmpty()) {
+            return "STATUS: No open Sirius sessions found.";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("STATUS: Found ").append(sessions.size()).append(" open session(s):\n");
+
+        for (Session session : sessions) {
+            String uriStr = session.getSessionResource().getURI().toString();
+            // Extract a simple project name from the URI if possible
+            String simpleName = "Unknown";
+            if (uriStr.contains("/")) {
+                String[] parts = uriStr.split("/");
+                for (String part : parts) {
+                    if (part.endsWith(".aird")) {
+                        simpleName = part.replace(".aird", "");
+                        break;
+                    }
+                }
+            }
+            
+            sb.append("- ").append(simpleName).append(" (URI: ").append(uriStr).append(")");
+            if (activeProjectName != null && uriStr.contains(activeProjectName)) {
+                sb.append(" [ACTIVE]");
+            }
+            sb.append("\n");
+        }
+        
+        return sb.toString().trim();
+    }
+
+    /**
+     * Finds and returns the active Sirius session, prioritizing the active project.
      */
     public static Session getActiveSession() {
         System.out.println("[JAVA] \ud83d\udd0d Searching for active Capella sessions...");
@@ -37,12 +83,20 @@ public class SessionHelper {
                         "[JAVA] - Session ID: " + s.getID() + " [Resource: " + s.getSessionResource().getURI() + "]");
             }
 
-            // For now, we still return the first one, but the logging will help us
-            // understand
-            // if the wrong one is being picked. In a future update, we can pass projectName
-            // through all MCP tools.
+            // Prioritize the explicitly set active project
+            if (activeProjectName != null) {
+                for (Session s : sessions) {
+                    if (s.getSessionResource().getURI().toString().contains(activeProjectName)) {
+                        System.out.println("[JAVA] \u2705 Selected Active Session for: " + activeProjectName);
+                        return s;
+                    }
+                }
+                System.err.println("[JAVA] \u26a0\ufe0f Active project '" + activeProjectName + "' session not found! Falling back...");
+            }
+
+            // Fallback: return the first one found
             Session session = sessions.iterator().next();
-            System.out.println("[JAVA] \u2705 Selected Session: " + session.getID());
+            System.out.println("[JAVA] \u2705 Selected Fallback Session: " + session.getID());
             return session;
         } catch (Exception e) {
             System.err.println("[JAVA] \u274c Error during session discovery: " + e.getMessage());
@@ -76,7 +130,30 @@ public class SessionHelper {
         if (session != null && !session.isOpen()) {
             session.open(new NullProgressMonitor());
         }
+        
+        setActiveProjectName(projectName);
         return session;
+    }
+
+    /**
+     * Closes a specific session by project name.
+     */
+    public static void closeSession(String projectName) throws Exception {
+        Session session = getSessionForProject(projectName);
+        if (session != null && session.isOpen()) {
+            System.out.println("[JAVA] \ud83d\udcbe Saving session for project: " + projectName);
+            session.save(new NullProgressMonitor());
+            
+            session.close(new NullProgressMonitor());
+            System.out.println("[JAVA] \ud83d\uded1 Closed session for project: " + projectName);
+            
+            if (projectName.equals(activeProjectName)) {
+                activeProjectName = null;
+                System.out.println("[JAVA] \u2139\ufe0f Cleared active project name.");
+            }
+        } else {
+            throw new Exception("Session for project '" + projectName + "' is not open or not found.");
+        }
     }
 
     /**

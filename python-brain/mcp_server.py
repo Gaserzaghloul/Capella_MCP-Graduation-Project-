@@ -61,6 +61,28 @@ async def list_tools() -> list[Tool]:
                 "required": ["name"]
             }
         ),
+        Tool(
+            name="close_session",
+            description="[SESSION MANAGEMENT] Close a specific Capella project (session) by name. Use this to clean up memory when done working on a model.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the project to close in Capella."
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="list_sessions",
+            description="[SESSION MANAGEMENT] List all currently open Capella project sessions and determine which one is marked as active.",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        ),
 
         # ── PRIORITY 2: CORE MODELLING TOOLS ────────────────────────────────────
         Tool(
@@ -502,6 +524,15 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         elif name == "open_session":
             project_name = arguments.get("name")
             result = hands.openSession(project_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "close_session":
+            project_name = arguments.get("name")
+            result = hands.closeSession(project_name)
+            return [TextContent(type="text", text=f"{result}")]
+            
+        elif name == "list_sessions":
+            result = hands.listOpenSessions()
             return [TextContent(type="text", text=f"{result}")]
             
         elif name == "create_project":
