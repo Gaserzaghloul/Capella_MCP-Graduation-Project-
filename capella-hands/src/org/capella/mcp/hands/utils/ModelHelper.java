@@ -42,6 +42,25 @@ public class ModelHelper {
     }
 
     /**
+     * Finds the Operational Analysis root in the project.
+     * Returned as EObject to avoid hard dependency on OA package APIs.
+     */
+    public static EObject findOperationalAnalysis(
+            org.polarsys.capella.core.data.capellamodeller.Project project) {
+        for (org.polarsys.capella.core.data.capellamodeller.ModelRoot model : project.getOwnedModelRoots()) {
+            if (model instanceof org.polarsys.capella.core.data.capellamodeller.SystemEngineering) {
+                for (org.polarsys.capella.core.data.capellacore.ModellingArchitecture arch :
+                        ((org.polarsys.capella.core.data.capellamodeller.SystemEngineering) model).getOwnedArchitectures()) {
+                    if ("OperationalAnalysis".equals(arch.eClass().getName())) {
+                        return arch;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Finds the Logical Architecture root in the project.
      */
     public static org.polarsys.capella.core.data.la.LogicalArchitecture findLogicalArchitecture(
@@ -254,6 +273,49 @@ public class ModelHelper {
     }
 
     /**
+     * Finds any Component (including actors/components across SA/LA/PA) by exact name
+     * anywhere in the project.
+     */
+    public static org.polarsys.capella.core.data.cs.Component findComponentInProject(
+            org.polarsys.capella.core.data.capellamodeller.Project project, String name) {
+        if (project == null || name == null)
+            return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = project.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (obj instanceof org.polarsys.capella.core.data.cs.Component) {
+                org.polarsys.capella.core.data.cs.Component component =
+                        (org.polarsys.capella.core.data.cs.Component) obj;
+                if (name.equals(component.getName())) {
+                    return component;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds any Component by exact name inside a specific architecture subtree.
+     */
+    public static org.polarsys.capella.core.data.cs.Component findComponentInArchitecture(
+            EObject architectureRoot, String name) {
+        if (architectureRoot == null || name == null)
+            return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = architectureRoot.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (obj instanceof org.polarsys.capella.core.data.cs.Component) {
+                org.polarsys.capella.core.data.cs.Component component =
+                        (org.polarsys.capella.core.data.cs.Component) obj;
+                if (name.equals(component.getName())) {
+                    return component;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Finds a Logical Function by its exact name within the Logical Architecture.
      */
     public static org.polarsys.capella.core.data.la.LogicalFunction findLogicalFunctionByName(
@@ -376,17 +438,60 @@ public class ModelHelper {
     public static org.polarsys.capella.core.data.fa.ComponentPort getOrCreateComponentPort(
             org.polarsys.capella.core.data.cs.Component component, String portName,
             org.polarsys.capella.core.data.fa.ComponentPortKind kind) {
-        // getContainedComponentPorts() returns EList<ComponentPort> -- correct in Capella 6
-        for (org.polarsys.capella.core.data.fa.ComponentPort p : component.getContainedComponentPorts()) {
-            if (portName.equals(p.getName()))
-                return p;
+        // Use owned features so actor components are also supported.
+        for (org.polarsys.capella.core.data.capellacore.Feature feature : component.getOwnedFeatures()) {
+            if (feature instanceof org.polarsys.capella.core.data.fa.ComponentPort) {
+                org.polarsys.capella.core.data.fa.ComponentPort existingPort =
+                        (org.polarsys.capella.core.data.fa.ComponentPort) feature;
+                if (portName.equals(existingPort.getName())) {
+                    return existingPort;
+                }
+            }
         }
         org.polarsys.capella.core.data.fa.ComponentPort port =
                 org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE.createComponentPort();
         port.setName(portName);
         port.setKind(kind);
-        component.getContainedComponentPorts().add(port);
+        component.getOwnedFeatures().add(port);
         return port;
+    }
+
+    /**
+     * Attaches a child EObject into the first writable containment list that accepts it,
+     * searching from start up through container ancestors.
+     */
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    public static boolean attachToWritableContainment(EObject start, EObject child) {
+        if (start == null || child == null)
+            return false;
+        EObject current = start;
+        while (current != null) {
+            for (org.eclipse.emf.ecore.EStructuralFeature feature : current.eClass().getEAllStructuralFeatures()) {
+                if (!(feature instanceof org.eclipse.emf.ecore.EReference))
+                    continue;
+                org.eclipse.emf.ecore.EReference ref = (org.eclipse.emf.ecore.EReference) feature;
+                if (!ref.isContainment() || !feature.isChangeable())
+                    continue;
+                if (!ref.isMany())
+                    continue;
+                if (!ref.getEReferenceType().isSuperTypeOf(child.eClass()))
+                    continue;
+                try {
+                    Object value = current.eGet(ref);
+                    if (value instanceof org.eclipse.emf.common.util.EList) {
+                        org.eclipse.emf.common.util.EList list = (org.eclipse.emf.common.util.EList) value;
+                        list.add(child);
+                        return true;
+                    }
+                } catch (UnsupportedOperationException ex) {
+                    // Try next candidate containment reference.
+                } catch (Exception ex) {
+                    // Try next candidate containment reference.
+                }
+            }
+            current = current.eContainer();
+        }
+        return false;
     }
 
     /**

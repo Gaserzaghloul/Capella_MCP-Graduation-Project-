@@ -118,6 +118,57 @@ public class TransitionDelegator {
         }
     }
 
+    public String transitionLogicalActorToPhysical(final String actorName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            ExecutionHelper.runSafe(() -> {
+                try {
+                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
+                    org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper.findLogicalArchitecture(project);
+                    if (la == null) {
+                        result[0] = "ERROR: Logical Architecture layer not found.";
+                        return;
+                    }
+
+                    org.polarsys.capella.core.data.la.LogicalComponent actor = ModelHelper.findLogicalComponentByName(la,
+                            actorName);
+                    if (actor == null || !actor.isActor()) {
+                        result[0] = "ERROR: Logical Actor '" + actorName + "' not found.";
+                        return;
+                    }
+
+                    org.polarsys.capella.common.ef.command.ICommand transitionCmd = org.polarsys.capella.core.transition.system.topdown.commands.TransitionCommandHelper
+                            .getInstance().getActorTransitionCommand(
+                                    java.util.Collections.singletonList(actor),
+                                    new org.eclipse.core.runtime.NullProgressMonitor());
+
+                    if (transitionCmd == null) {
+                        result[0] = "ERROR: Actor transition command was null.";
+                        return;
+                    }
+
+                    org.polarsys.capella.common.ef.ExecutionManager em = org.polarsys.capella.common.ef.ExecutionManagerRegistry
+                            .getInstance()
+                            .getExecutionManager(session.getTransactionalEditingDomain());
+                    em.execute(transitionCmd);
+                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
+                    result[0] = "SUCCESS: Transitioned Logical Actor '" + actorName + "' to Physical Architecture.";
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
     public String transitionEntireLayer(final String direction) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();

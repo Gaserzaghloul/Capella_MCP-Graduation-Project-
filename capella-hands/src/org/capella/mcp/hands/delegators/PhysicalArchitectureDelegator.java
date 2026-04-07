@@ -7,6 +7,25 @@ import org.eclipse.ui.PlatformUI;
 
 public class PhysicalArchitectureDelegator {
 
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    private static boolean addToEListFeatureIfPresent(org.eclipse.emf.ecore.EObject owner, String featureName,
+            org.eclipse.emf.ecore.EObject value) {
+        if (owner == null || value == null)
+            return false;
+        org.eclipse.emf.ecore.EStructuralFeature f = owner.eClass().getEStructuralFeature(featureName);
+        if (f == null)
+            return false;
+        try {
+            Object cur = owner.eGet(f);
+            if (cur instanceof org.eclipse.emf.common.util.EList) {
+                ((org.eclipse.emf.common.util.EList) cur).add(value);
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
     public String createPhysicalComponent(final String name) {
         try {
             final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
@@ -53,6 +72,83 @@ public class PhysicalArchitectureDelegator {
                                 .refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, null);
                     } catch (Exception re) {
                     }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String createPhysicalActor(final String name, final String logicalActorName, final String diagramName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            ExecutionHelper.runSafe(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session.getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Physical Actor") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+                                    org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                            .findPhysicalArchitecture(project);
+                                    org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
+                                            .findLogicalArchitecture(project);
+                                    if (pa == null) {
+                                        result[0] = "ERROR: Physical Architecture not found.";
+                                        return;
+                                    }
+
+                                    org.polarsys.capella.core.data.pa.PhysicalComponent actor = org.polarsys.capella.core.data.pa.PaFactory.eINSTANCE
+                                            .createPhysicalComponent();
+                                    actor.setName(name);
+                                    actor.setActor(true);
+                                    actor.setNature(org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR);
+
+                                    org.polarsys.capella.core.data.pa.PhysicalComponentPkg pkg = ModelHelper
+                                            .getOrCreatePhysicalPkg(pa);
+                                    pkg.getOwnedPhysicalComponents().add(actor);
+
+                                    org.polarsys.capella.core.data.cs.Part part = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
+                                            .createPart();
+                                    part.setName(name);
+                                    part.setAbstractType(actor);
+                                    pkg.getOwnedParts().add(part);
+
+                                    // ARCADIA traceability: PA Actor realizes LA Actor when provided.
+                                    if (logicalActorName != null && !logicalActorName.trim().isEmpty() && la != null) {
+                                        org.polarsys.capella.core.data.la.LogicalComponent laActor = ModelHelper
+                                                .findLogicalComponentByName(la, logicalActorName);
+                                        if (laActor != null && laActor.isActor()) {
+                                            addToEListFeatureIfPresent(actor, "realizedLogicalActors", laActor);
+                                            addToEListFeatureIfPresent(actor, "realizedComponents", laActor);
+                                        }
+                                    }
+
+                                    if (diagramName != null && !diagramName.trim().isEmpty()) {
+                                        // Reuse generic PAB container mapping for actor display.
+                                        DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+                                    }
+
+                                    result[0] = "SUCCESS: Created Physical Actor '" + name + "'"
+                                            + ((logicalActorName != null && !logicalActorName.trim().isEmpty())
+                                                    ? " realizing Logical Actor '" + logicalActorName + "'" : "")
+                                            + ((diagramName != null && !diagramName.trim().isEmpty())
+                                                    ? " and added to PAB '" + diagramName + "'" : "")
+                                            + ".";
+                                }
+                            });
+                    session.save(new NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
                     result[0] = "ERROR: " + e.getMessage();

@@ -1,6 +1,5 @@
 package org.capella.mcp.hands.utils;
 
-import org.eclipse.ui.PlatformUI;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.resources.IResource;
 
@@ -12,13 +11,17 @@ public class ExecutionHelper {
      */
     public static void runSafe(Runnable runnable) {
         try {
-            if (PlatformUI.isWorkbenchRunning()) {
-                PlatformUI.getWorkbench().getDisplay().syncExec(runnable);
-            } else {
-                runnable.run();
+            Class<?> platformUiClass = Class.forName("org.eclipse.ui.PlatformUI");
+            Boolean running = (Boolean) platformUiClass.getMethod("isWorkbenchRunning").invoke(null);
+            if (Boolean.TRUE.equals(running)) {
+                Object workbench = platformUiClass.getMethod("getWorkbench").invoke(null);
+                Object display = workbench.getClass().getMethod("getDisplay").invoke(workbench);
+                display.getClass().getMethod("syncExec", Runnable.class).invoke(display, runnable);
+                return;
             }
+            runnable.run();
         } catch (Exception e) {
-            // Fallback for headless environments where PlatformUI might fail
+            // Fallback for headless/missing-UI environments.
             runnable.run();
         }
     }

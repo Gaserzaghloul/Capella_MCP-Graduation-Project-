@@ -13,6 +13,17 @@ public class DiagramDelegator {
     public String refreshOpenDiagrams() {
         org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
         if (session != null) {
+            // Auto-heal PAB diagrams before refresh so they nest behaviors into nodes
+            // even if the user created the PAB too early / without target_node_names.
+            try {
+                for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                        .getAllRepresentations(session)) {
+                    if (rep != null && rep.getName() != null && rep.getName().contains("PAB")) {
+                        createPabDiagram(rep.getName(), "");
+                    }
+                }
+            } catch (Exception ignored) {
+            }
             DiagramHelper.refreshAll(session);
             return "SUCCESS: Refresh triggered.";
         }
@@ -799,28 +810,39 @@ public class DiagramDelegator {
                     final org.eclipse.sirius.viewpoint.description.RepresentationDescription finalDesc = desc;
                     final org.eclipse.emf.ecore.EObject finalRoot = foundRoot;
 
-                    // Create blank PAB diagram
+                    // If a diagram with the same name already exists, do NOT create a duplicate.
+                    // We'll repopulate it in-place (idempotent behavior).
+                    org.eclipse.sirius.diagram.DDiagram existingPab = DiagramServices.getAbstractDDiagram(session,
+                            diagramName);
+                    final boolean diagramAlreadyExists = (existingPab != null);
+
+                    // Create blank PAB diagram (only if missing)
                     org.polarsys.capella.common.ef.ExecutionManager em = org.polarsys.capella.common.ef.ExecutionManagerRegistry
                             .getInstance()
                             .getExecutionManager(session.getTransactionalEditingDomain());
 
-                    em.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
-                        @Override
-                        public void run() {
-                            DiagramHelper.createDiagram(session, finalRoot, finalDesc, diagramName);
-                        }
+                    if (!diagramAlreadyExists) {
+                        em.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
+                            @Override
+                            public void run() {
+                                DiagramHelper.createDiagram(session, finalRoot, finalDesc, diagramName);
+                            }
 
-                        @Override
-                        public boolean isReadOnly() {
-                            return false;
-                        }
-                    });
+                            @Override
+                            public boolean isReadOnly() {
+                                return false;
+                            }
+                        });
 
-                    // Pump event queue to let Sirius synchronize (match SAB/LAB timing)
-                    long t0PAB = System.currentTimeMillis();
-                    while (System.currentTimeMillis() - t0PAB < 1200) {
-                        if (!PlatformUI.getWorkbench().getDisplay().readAndDispatch()) {
-                            try { Thread.sleep(30); } catch (Exception ignored) {}
+                        // Pump event queue to let Sirius synchronize (match SAB/LAB timing)
+                        long t0PAB = System.currentTimeMillis();
+                        while (System.currentTimeMillis() - t0PAB < 1200) {
+                            if (!PlatformUI.getWorkbench().getDisplay().readAndDispatch()) {
+                                try {
+                                    Thread.sleep(30);
+                                } catch (Exception ignored) {
+                                }
+                            }
                         }
                     }
 
@@ -1172,7 +1194,8 @@ public class DiagramDelegator {
                                 DiagramServices.visualizeExistingExchanges(session, diagramName);
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
                                 session.save(new NullProgressMonitor());
-                                result[0] = "SUCCESS: Created PAB diagram '" + diagramName + "'.";
+                                result[0] = "SUCCESS: " + (diagramAlreadyExists ? "Updated" : "Created")
+                                        + " PAB diagram '" + diagramName + "'.";
                             } catch (Exception e) {
                                 e.printStackTrace();
                                 result[0] = "ERROR: " + e.getMessage();

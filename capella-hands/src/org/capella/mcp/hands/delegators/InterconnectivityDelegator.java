@@ -3,9 +3,39 @@ package org.capella.mcp.hands.delegators;
 import org.capella.mcp.hands.utils.*;
 
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.emf.ecore.EEnum;
+import org.eclipse.emf.ecore.EEnumLiteral;
+import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.ui.PlatformUI;
 
 public class InterconnectivityDelegator {
+
+    private static void setDefaultComponentExchangeKind(org.polarsys.capella.core.data.fa.ComponentExchange ce) {
+        try {
+            EStructuralFeature kindF = ce.eClass().getEStructuralFeature("kind");
+            if (kindF == null || !(kindF.getEType() instanceof EEnum)) return;
+            Object current = ce.eGet(kindF);
+            if (current != null && !"UNSET".equals(String.valueOf(current))) return;
+            EEnum kindEnum = (EEnum) kindF.getEType();
+            String[] preferred = new String[] { "FLOW", "DATA_FLOW", "OPERATION" };
+            for (String p : preferred) {
+                EEnumLiteral lit = kindEnum.getEEnumLiteral(p);
+                if (lit != null) {
+                    ce.eSet(kindF, lit.getInstance());
+                    return;
+                }
+            }
+            // Fallback: first non-UNSET literal.
+            for (EEnumLiteral lit : kindEnum.getELiterals()) {
+                if (!"UNSET".equalsIgnoreCase(lit.getName())) {
+                    ce.eSet(kindF, lit.getInstance());
+                    return;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
 
     public String createFunctionalExchange(final String sourceFunctionName,
             final String targetFunctionName, final String exchangeName) {
@@ -142,33 +172,45 @@ public class InterconnectivityDelegator {
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
                                             .findPhysicalArchitecture(project);
 
+                                    org.polarsys.capella.core.data.cs.Component srcInSA = (sa == null) ? null
+                                            : ModelHelper.findComponentInArchitecture(sa, sourceComponentName);
+                                    org.polarsys.capella.core.data.cs.Component tgtInSA = (sa == null) ? null
+                                            : ModelHelper.findComponentInArchitecture(sa, targetComponentName);
+                                    org.polarsys.capella.core.data.cs.Component srcInLA = (la == null) ? null
+                                            : ModelHelper.findComponentInArchitecture(la, sourceComponentName);
+                                    org.polarsys.capella.core.data.cs.Component tgtInLA = (la == null) ? null
+                                            : ModelHelper.findComponentInArchitecture(la, targetComponentName);
+                                    org.polarsys.capella.core.data.cs.Component srcInPA = (pa == null) ? null
+                                            : ModelHelper.findComponentInArchitecture(pa, sourceComponentName);
+                                    org.polarsys.capella.core.data.cs.Component tgtInPA = (pa == null) ? null
+                                            : ModelHelper.findComponentInArchitecture(pa, targetComponentName);
+
+                                    // Choose one architecture layer for BOTH endpoints to avoid cross-layer links.
                                     org.polarsys.capella.core.data.cs.Component srcComp = null;
                                     org.polarsys.capella.core.data.cs.Component tgtComp = null;
-
-                                    if (sa != null) {
-                                        srcComp = ModelHelper.findSystemComponentByName(sa, sourceComponentName);
-                                        tgtComp = ModelHelper.findSystemComponentByName(sa, targetComponentName);
-                                    }
-                                    if (srcComp == null && la != null) {
-                                        srcComp = ModelHelper.findLogicalComponentByName(la, sourceComponentName);
-                                    }
-                                    if (tgtComp == null && la != null) {
-                                        tgtComp = ModelHelper.findLogicalComponentByName(la, targetComponentName);
-                                    }
-                                    // Search PA layer for PhysicalComponents
-                                    if (srcComp == null && pa != null) {
-                                        srcComp = ModelHelper.findPhysicalComponentByName(pa, sourceComponentName);
-                                    }
-                                    if (tgtComp == null && pa != null) {
-                                        tgtComp = ModelHelper.findPhysicalComponentByName(pa, targetComponentName);
+                                    if (srcInLA != null || tgtInLA != null) {
+                                        srcComp = srcInLA;
+                                        tgtComp = tgtInLA;
+                                    } else if (srcInSA != null || tgtInSA != null) {
+                                        srcComp = srcInSA;
+                                        tgtComp = tgtInSA;
+                                    } else if (srcInPA != null || tgtInPA != null) {
+                                        srcComp = srcInPA;
+                                        tgtComp = tgtInPA;
+                                    } else {
+                                        // Final fallback if nothing is found in architecture roots.
+                                        srcComp = ModelHelper.findComponentInProject(project, sourceComponentName);
+                                        tgtComp = ModelHelper.findComponentInProject(project, targetComponentName);
                                     }
 
                                     if (srcComp == null) {
-                                        result[0] = "ERROR: Source component '" + sourceComponentName + "' not found.";
+                                        result[0] = "ERROR: Source component '" + sourceComponentName
+                                                + "' not found in selected architecture layer.";
                                         return;
                                     }
                                     if (tgtComp == null) {
-                                        result[0] = "ERROR: Target component '" + targetComponentName + "' not found.";
+                                        result[0] = "ERROR: Target component '" + targetComponentName
+                                                + "' not found in selected architecture layer.";
                                         return;
                                     }
 
@@ -188,9 +230,22 @@ public class InterconnectivityDelegator {
                                     ce.setName(exchangeName);
                                     ce.setSource(srcPort);
                                     ce.setTarget(tgtPort);
+                                    // Avoid the common validation warning: "ComponentExchange has an UNSET kind".
+                                    setDefaultComponentExchangeKind(ce);
 
-                                    // Add to parent component
-                                    srcComp.getOwnedComponentExchanges().add(ce);
+                                    // Attach exchange into a writable containment slot.
+                                    boolean attached = ModelHelper.attachToWritableContainment(srcComp, ce);
+                                    if (!attached) {
+                                        attached = ModelHelper.attachToWritableContainment(tgtComp, ce);
+                                    }
+                                    if (!attached) {
+                                        attached = ModelHelper.attachToWritableContainment(project, ce);
+                                    }
+                                    if (!attached) {
+                                        result[0] = "ERROR: Could not attach ComponentExchange '" + exchangeName
+                                                + "' to a writable containment reference.";
+                                        return;
+                                    }
 
                                     // VISUALIZATION: Add the arrow to diagrams (SAB, LAB, and PAB)
                                     boolean isPAComponent = (srcComp instanceof org.polarsys.capella.core.data.pa.PhysicalComponent);
@@ -215,12 +270,20 @@ public class InterconnectivityDelegator {
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
-                    result[0] = "ERROR: " + e.getMessage();
+                    String msg = e.getMessage();
+                    if (msg == null || msg.trim().isEmpty()) {
+                        msg = e.getClass().getSimpleName();
+                    }
+                    result[0] = "ERROR: " + msg;
                 }
             });
             return result[0];
         } catch (Exception e) {
-            return "ERROR: " + e.getMessage();
+            String msg = e.getMessage();
+            if (msg == null || msg.trim().isEmpty()) {
+                msg = e.getClass().getSimpleName();
+            }
+            return "ERROR: " + msg;
         }
     }
 

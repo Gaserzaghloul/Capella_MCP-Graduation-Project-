@@ -114,6 +114,19 @@ async def list_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="create_physical_actor",
+            description="Create a proper Physical Actor in PA, optionally realize a Logical Actor, and optionally place it on a PAB diagram.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "logical_actor_name": {"type": "string", "description": "Optional Logical Actor to realize"},
+                    "diagram_name": {"type": "string", "description": "Optional PAB diagram name for visualization"}
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
             name="refresh_diagrams",
             description="Force refresh all open diagrams in Capella to show recent changes",
             inputSchema={
@@ -312,6 +325,20 @@ async def list_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="transition_logical_actor_to_physical",
+            description="Perform an automated ARCADIA transition of a Logical Actor (LA) to a Physical Actor (PA).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the Logical Actor to transition"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
             name="refresh_diagram",
             description="Force-refresh a specific diagram by name. Use this after allocating functions so they appear visually inside their component in the SAB/LAB diagram.",
             inputSchema={
@@ -396,6 +423,41 @@ async def list_tools() -> list[Tool]:
                     }
                 },
                 "required": ["source_component_name", "target_component_name", "name"]
+            }
+        ),
+        Tool(
+            name="create_capability",
+            description="[VALIDATION HYGIENE] Create a System Analysis Capability so actors/functions can be involved and SA validation warnings are avoided.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Capability name (e.g. 'Maintain Room Temperature')"}
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="involve_actor_in_capability",
+            description="[VALIDATION HYGIENE] Involve a System Actor in a Capability (clears 'actor not involved in any capability' warnings).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "capability_name": {"type": "string"},
+                    "actor_name": {"type": "string"}
+                },
+                "required": ["capability_name", "actor_name"]
+            }
+        ),
+        Tool(
+            name="set_component_exchange_kind",
+            description="[VALIDATION HYGIENE] Set a Component Exchange kind (clears 'UNSET kind' warnings). kind_literal must match the enum literal name in your Capella version (e.g. 'FLOW').",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "exchange_name": {"type": "string"},
+                    "kind_literal": {"type": "string"}
+                },
+                "required": ["exchange_name", "kind_literal"]
             }
         ),
         Tool(
@@ -576,6 +638,13 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             component_name = arguments.get("name")
             result = hands.createPhysicalComponent(component_name)
             return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_physical_actor":
+            actor_name = arguments.get("name")
+            logical_actor_name = arguments.get("logical_actor_name", "")
+            diagram_name = arguments.get("diagram_name", "")
+            result = hands.createPhysicalActor(actor_name, logical_actor_name, diagram_name)
+            return [TextContent(type="text", text=f"{result}")]
             
         elif name == "open_session":
             project_name = arguments.get("name")
@@ -662,6 +731,11 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = hands.transitionSystemActorToLogical(actor_name)
             return [TextContent(type="text", text=f"{result}")]
 
+        elif name == "transition_logical_actor_to_physical":
+            actor_name = arguments.get("name")
+            result = hands.transitionLogicalActorToPhysical(actor_name)
+            return [TextContent(type="text", text=f"{result}")]
+
         elif name == "refresh_diagram":
             diagram_name = arguments.get("name")
             result = hands.refreshDiagram(diagram_name)
@@ -690,6 +764,23 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             target_comp = arguments.get("target_component_name")
             exchange_name = arguments.get("name")
             result = hands.createComponentExchange(source_comp, target_comp, exchange_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_capability":
+            cap_name = arguments.get("name")
+            result = hands.createCapability(cap_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "involve_actor_in_capability":
+            cap_name = arguments.get("capability_name")
+            actor_name = arguments.get("actor_name")
+            result = hands.involveActorInCapability(cap_name, actor_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "set_component_exchange_kind":
+            ex_name = arguments.get("exchange_name")
+            kind_lit = arguments.get("kind_literal")
+            result = hands.setComponentExchangeKind(ex_name, kind_lit)
             return [TextContent(type="text", text=f"{result}")]
 
         elif name == "create_physical_link":

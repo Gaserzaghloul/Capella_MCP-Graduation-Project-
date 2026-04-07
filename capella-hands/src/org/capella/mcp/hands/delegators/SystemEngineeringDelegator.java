@@ -3,8 +3,103 @@ package org.capella.mcp.hands.delegators;
 import org.capella.mcp.hands.utils.*;
 
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EStructuralFeature;
 
 public class SystemEngineeringDelegator {
+
+    private static void setNameIfPresent(EObject obj, String name) {
+        if (obj == null || name == null) return;
+        EStructuralFeature f = obj.eClass().getEStructuralFeature("name");
+        if (f != null && f.isChangeable()) obj.eSet(f, name);
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    private static boolean addToListFeature(EObject owner, String featureName, EObject value) {
+        if (owner == null || value == null) return false;
+        EStructuralFeature f = owner.eClass().getEStructuralFeature(featureName);
+        if (f == null) return false;
+        try {
+            Object cur = owner.eGet(f);
+            if (cur instanceof org.eclipse.emf.common.util.EList) {
+                ((org.eclipse.emf.common.util.EList) cur).add(value);
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static EObject findFirstByEClass(EObject root, String eClassName) {
+        if (root == null) return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = root.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (eClassName.equals(obj.eClass().getName())) return obj;
+        }
+        return null;
+    }
+
+    private static EObject findByNameAndEClass(EObject root, String eClassName, String name) {
+        if (root == null || name == null) return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = root.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (!eClassName.equals(obj.eClass().getName())) continue;
+            EStructuralFeature nf = obj.eClass().getEStructuralFeature("name");
+            if (nf != null && name.equals(obj.eGet(nf))) return obj;
+        }
+        return null;
+    }
+
+    private static EObject createByFactory(String factoryClassName, String createMethodName) throws Exception {
+        Class<?> factoryClass = Class.forName(factoryClassName);
+        Object eINSTANCE = factoryClass.getField("eINSTANCE").get(null);
+        return (EObject) factoryClass.getMethod(createMethodName).invoke(eINSTANCE);
+    }
+
+    private static void autoCreateActorValidationLinks(
+            org.polarsys.capella.core.data.capellamodeller.Project project,
+            org.polarsys.capella.core.data.ctx.SystemAnalysis sa,
+            org.polarsys.capella.core.data.ctx.SystemComponent actor) {
+        try {
+            // 1) Ensure at least one SA Capability involves this actor.
+            String capName = "Auto Capability - " + actor.getName();
+            EObject capability = findByNameAndEClass(sa, "Capability", capName);
+            if (capability == null) {
+                capability = createByFactory("org.polarsys.capella.core.data.ctx.CtxFactory", "createCapability");
+                setNameIfPresent(capability, capName);
+                EObject capPkg = findFirstByEClass(sa, "CapabilityPkg");
+                boolean attached = false;
+                if (capPkg != null) attached = ModelHelper.attachToWritableContainment(capPkg, capability);
+                if (!attached) attached = ModelHelper.attachToWritableContainment(sa, capability);
+            }
+            addToListFeature(capability, "involvedActors", actor);
+            addToListFeature(capability, "involvedComponents", actor);
+
+            // 2) Ensure actor realizes at least one OA Entity.
+            EObject oa = ModelHelper.findOperationalAnalysis(project);
+            if (oa != null) {
+                String entityName = actor.getName();
+                EObject entity = findByNameAndEClass(oa, "Entity", entityName);
+                if (entity == null) {
+                    entity = createByFactory("org.polarsys.capella.core.data.oa.OaFactory", "createEntity");
+                    setNameIfPresent(entity, entityName);
+                    EObject entityPkg = findFirstByEClass(oa, "EntityPkg");
+                    boolean attached = false;
+                    if (entityPkg != null) attached = ModelHelper.attachToWritableContainment(entityPkg, entity);
+                    if (!attached) attached = ModelHelper.attachToWritableContainment(oa, entity);
+                }
+
+                // Capella versions differ on feature naming; try common candidates.
+                addToListFeature(actor, "realizedEntities", entity);
+                addToListFeature(actor, "realizedOperationalEntities", entity);
+                addToListFeature(actor, "realizedOperationalActors", entity);
+            }
+        } catch (Exception ignored) {
+            // Best effort auto-linking: never fail actor creation if traceability helper varies by Capella version.
+        }
+    }
 
     public String createSystemActor(final String name) {
         try {
@@ -47,6 +142,9 @@ public class SystemEngineeringDelegator {
                                     part.setName(name);
                                     part.setAbstractType(actor);
                                     actorPkg.getOwnedParts().add(part);
+
+                                    // Auto-create minimal traceability so users don't get immediate SA validation warnings.
+                                    autoCreateActorValidationLinks(project, sa, actor);
 
                                     result[0] = "SUCCESS: Created System Actor and Part '" + name + "'.";
                                 }

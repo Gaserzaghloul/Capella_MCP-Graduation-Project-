@@ -11,6 +11,7 @@ public class CapellaEntryPoint {
     private final InterconnectivityDelegator interconnectivityDelegator = new InterconnectivityDelegator();
     private final TransitionDelegator transitionDelegator = new TransitionDelegator();
     private final DiagramDelegator diagramDelegator = new DiagramDelegator();
+    private final TraceabilityDelegator traceabilityDelegator = new TraceabilityDelegator();
 
     public String ping() {
         return "Pong from modular Capella Hands! \ud83c\udfaf";
@@ -105,6 +106,10 @@ public class CapellaEntryPoint {
         return physicalArchitectureDelegator.createPhysicalComponent(name);
     }
 
+    public String createPhysicalActor(String name, String logicalActorName, String diagramName) {
+        return physicalArchitectureDelegator.createPhysicalActor(name, logicalActorName, diagramName);
+    }
+
     public String createNodePC(String diagramName, String parentNodeName, String name) {
         return physicalArchitectureDelegator.createNodePC(diagramName, parentNodeName, name);
     }
@@ -163,6 +168,10 @@ public class CapellaEntryPoint {
         return transitionDelegator.transitionEntireLayer(direction);
     }
 
+    public String transitionLogicalActorToPhysical(String actorName) {
+        return transitionDelegator.transitionLogicalActorToPhysical(actorName);
+    }
+
     // --- Diagrams ---
     public String refreshOpenDiagrams() {
         return diagramDelegator.refreshOpenDiagrams();
@@ -194,6 +203,19 @@ public class CapellaEntryPoint {
 
     public String createPhysicalArchitectureBlank(String diagramName) {
         return diagramDelegator.createPabDiagram(diagramName, "");
+    }
+
+    // --- Traceability (validation hygiene) ---
+    public String createCapability(String name) {
+        return traceabilityDelegator.createCapability(name);
+    }
+
+    public String involveActorInCapability(String capabilityName, String actorName) {
+        return traceabilityDelegator.involve_actor_in_capability(capabilityName, actorName);
+    }
+
+    public String setComponentExchangeKind(String exchangeName, String kindLiteral) {
+        return traceabilityDelegator.set_component_exchange_kind(exchangeName, kindLiteral);
     }
 }
 
