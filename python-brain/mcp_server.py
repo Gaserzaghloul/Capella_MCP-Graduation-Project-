@@ -135,13 +135,17 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="create_pab_diagram",
-            description="Create a new Physical Architecture Blank (PAB) diagram in the active Capella project.",
+            description="Create a new Physical Architecture Blank (PAB) diagram and automatically populate it with all Node PCs (yellow), Behaviour PCs (blue) nested inside their parent nodes, allocated Physical Functions, and all exchanges/physical links.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the new diagram"
+                        "description": "Name of the new PAB diagram"
+                    },
+                    "target_node_names": {
+                        "type": "string",
+                        "description": "Optional. Comma-separated names of Node PCs to show. If omitted, all nodes are shown."
                     }
                 },
                 "required": ["name"]
@@ -466,6 +470,58 @@ async def list_tools() -> list[Tool]:
                 },
                 "required": ["behavior_pc_name", "node_pc_name"]
             }
+        ),
+
+        # ── PHYSICAL ARCHITECTURE FUNCTIONS ──────────────────────────────────────
+        Tool(
+            name="create_physical_function",
+            description="Create a new Physical Function under the root Physical Function in the Physical Architecture layer. Use this before allocating functions to Behaviour PCs.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the new Physical Function to create"
+                    }
+                },
+                "required": ["name"]
+            }
+        ),
+        Tool(
+            name="allocate_physical_function",
+            description="Allocate a Physical Function to a Physical Component (Behaviour PC). This assigns a function to a software component in the PA layer.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "function_name": {
+                        "type": "string",
+                        "description": "Name of the Physical Function to allocate"
+                    },
+                    "component_name": {
+                        "type": "string",
+                        "description": "Name of the Physical Component (Behaviour PC) to allocate it to"
+                    }
+                },
+                "required": ["function_name", "component_name"]
+            }
+        ),
+        Tool(
+            name="list_physical_functions",
+            description="Lists all Physical Functions in the Physical Architecture layer. Use this to verify functions were created or transitioned correctly.",
+            inputSchema={
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        ),
+        Tool(
+            name="list_physical_components",
+            description="Lists all Physical Components (Node PCs and Behaviour PCs) in the Physical Architecture layer with their nature (NODE/BEHAVIOR).",
+            inputSchema={
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
         )
     ]
 
@@ -556,7 +612,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         elif name == "create_pab_diagram":
             diagram_name = arguments.get("name")
-            result = hands.createPhysicalArchitectureBlank(diagram_name)
+            target_node_names = arguments.get("target_node_names", "")
+            result = hands.createPabDiagram(diagram_name, target_node_names)
             return [TextContent(type="text", text=f"{result}")]
 
         elif name == "create_node_pc":
@@ -657,6 +714,25 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             behavior_pc = arguments.get("behavior_pc_name")
             node_pc = arguments.get("node_pc_name")
             result = hands.deployBehaviorPcToNodePc(behavior_pc, node_pc)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "create_physical_function":
+            function_name = arguments.get("name")
+            result = hands.createPhysicalFunction(function_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "allocate_physical_function":
+            function_name = arguments.get("function_name")
+            component_name = arguments.get("component_name")
+            result = hands.allocatePhysicalFunction(function_name, component_name)
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "list_physical_functions":
+            result = hands.listPhysicalFunctions()
+            return [TextContent(type="text", text=f"{result}")]
+
+        elif name == "list_physical_components":
+            result = hands.listPhysicalComponents()
             return [TextContent(type="text", text=f"{result}")]
 
         else:

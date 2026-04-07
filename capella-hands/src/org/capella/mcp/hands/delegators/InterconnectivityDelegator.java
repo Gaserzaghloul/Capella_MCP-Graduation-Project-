@@ -65,7 +65,13 @@ public class InterconnectivityDelegator {
                                                 .findSystemAnalysis(project);
                                         org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
                                                 .findLogicalArchitecture(project);
-                                        if (sourceFunc instanceof org.polarsys.capella.core.data.la.LogicalFunction
+                                        org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                                .findPhysicalArchitecture(project);
+                                        if (sourceFunc instanceof org.polarsys.capella.core.data.pa.PhysicalFunction
+                                                && pa != null) {
+                                            ModelHelper.getRootPhysicalFunction(pa).getOwnedFunctionalExchanges()
+                                                    .add(fe);
+                                        } else if (sourceFunc instanceof org.polarsys.capella.core.data.la.LogicalFunction
                                                 && la != null) {
                                             org.polarsys.capella.core.data.la.LogicalFunctionPkg pkg = (org.polarsys.capella.core.data.la.LogicalFunctionPkg) la
                                                     .getOwnedFunctionPkg();
@@ -78,13 +84,13 @@ public class InterconnectivityDelegator {
                                         }
                                     }
 
-                                    // VISUALIZATION: Add the arrow to diagrams
+                                    // VISUALIZATION: Add the arrow to diagrams (SAB, LAB, and PAB)
                                     for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
                                             .getAllRepresentations(session)) {
                                         if (rep instanceof org.eclipse.sirius.diagram.DDiagram
-                                                && (rep.getName().contains("SAB") || rep.getName().contains("LAB"))) {
+                                                && (rep.getName().contains("SAB") || rep.getName().contains("LAB")
+                                                        || rep.getName().contains("PAB"))) {
                                             try {
-                                                // FIXED ARGUMENT ORDER: source, target, exchange
                                                 DiagramServices.createEdge(session, rep.getName(), fop, fip, fe,
                                                         "Functional Exchange");
                                             } catch (Exception ignored) {
@@ -128,11 +134,13 @@ public class InterconnectivityDelegator {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
 
-                                    // Try SA and LA layers
+                                    // Try SA, LA, and PA layers
                                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
                                             .findSystemAnalysis(project);
                                     org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
                                             .findLogicalArchitecture(project);
+                                    org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                            .findPhysicalArchitecture(project);
 
                                     org.polarsys.capella.core.data.cs.Component srcComp = null;
                                     org.polarsys.capella.core.data.cs.Component tgtComp = null;
@@ -146,6 +154,13 @@ public class InterconnectivityDelegator {
                                     }
                                     if (tgtComp == null && la != null) {
                                         tgtComp = ModelHelper.findLogicalComponentByName(la, targetComponentName);
+                                    }
+                                    // Search PA layer for PhysicalComponents
+                                    if (srcComp == null && pa != null) {
+                                        srcComp = ModelHelper.findPhysicalComponentByName(pa, sourceComponentName);
+                                    }
+                                    if (tgtComp == null && pa != null) {
+                                        tgtComp = ModelHelper.findPhysicalComponentByName(pa, targetComponentName);
                                     }
 
                                     if (srcComp == null) {
@@ -177,17 +192,14 @@ public class InterconnectivityDelegator {
                                     // Add to parent component
                                     srcComp.getOwnedComponentExchanges().add(ce);
 
-                                    // VISUALIZATION: Add the arrow to diagrams
-                                    String diagramType = (srcComp instanceof org.polarsys.capella.core.data.ctx.SystemComponent)
-                                            ? "System Architecture Blank"
-                                            : "Logical Architecture Blank";
+                                    // VISUALIZATION: Add the arrow to diagrams (SAB, LAB, and PAB)
+                                    boolean isPAComponent = (srcComp instanceof org.polarsys.capella.core.data.pa.PhysicalComponent);
                                     for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
                                             .getAllRepresentations(session)) {
                                         if (rep instanceof org.eclipse.sirius.diagram.DDiagram
                                                 && (rep.getName().contains("SAB") || rep.getName().contains("LAB")
-                                                        || rep.getName().contains(diagramType))) {
+                                                        || rep.getName().contains("PAB"))) {
                                             try {
-                                                // FIXED ARGUMENT ORDER: source, target, exchange
                                                 DiagramServices.createEdge(session, rep.getName(), srcPort, tgtPort, ce,
                                                         "Component Exchange");
                                             } catch (Exception ignored) {

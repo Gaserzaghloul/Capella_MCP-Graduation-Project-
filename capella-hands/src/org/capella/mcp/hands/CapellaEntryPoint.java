@@ -117,6 +117,22 @@ public class CapellaEntryPoint {
         return physicalArchitectureDelegator.deployBehaviorPcToNodePc(behaviorNodeName, nodePcName);
     }
 
+    public String createPhysicalFunction(String name) {
+        return physicalArchitectureDelegator.createPhysicalFunction(name);
+    }
+
+    public String allocatePhysicalFunction(String functionName, String componentName) {
+        return physicalArchitectureDelegator.allocatePhysicalFunction(functionName, componentName);
+    }
+
+    public String listPhysicalFunctions() {
+        return physicalArchitectureDelegator.listPhysicalFunctions();
+    }
+
+    public String listPhysicalComponents() {
+        return physicalArchitectureDelegator.listPhysicalComponents();
+    }
+
     // --- Interconnectivity ---
     public String createFunctionalExchange(String sourceFunctionName, String targetFunctionName, String exchangeName) {
         return interconnectivityDelegator.createFunctionalExchange(sourceFunctionName, targetFunctionName, exchangeName);
@@ -164,6 +180,10 @@ public class CapellaEntryPoint {
         return diagramDelegator.createSabDiagram(diagramName, targetComponentName);
     }
 
+    public String createPabDiagram(String diagramName, String targetNodeNames) {
+        return diagramDelegator.createPabDiagram(diagramName, targetNodeNames);
+    }
+
     public String createDiagram(String diagramName, String viewpointName, String representationName) {
         return diagramDelegator.createDiagram(diagramName, viewpointName, representationName);
     }
@@ -173,6 +193,7 @@ public class CapellaEntryPoint {
     }
 
     public String createPhysicalArchitectureBlank(String diagramName) {
-        return diagramDelegator.createDiagram(diagramName, "Physical Architecture", "Physical Architecture Blank");
+        return diagramDelegator.createPabDiagram(diagramName, "");
     }
 }
+

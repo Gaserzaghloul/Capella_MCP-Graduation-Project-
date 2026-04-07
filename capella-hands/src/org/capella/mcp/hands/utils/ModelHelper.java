@@ -311,6 +311,21 @@ public class ModelHelper {
                 }
             }
         }
+
+        // Search PA
+        org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = findPhysicalArchitecture(project);
+        if (pa != null) {
+            org.eclipse.emf.common.util.TreeIterator<EObject> it = pa.eAllContents();
+            while (it.hasNext()) {
+                EObject obj = it.next();
+                if (obj instanceof org.polarsys.capella.core.data.fa.AbstractFunction) {
+                    org.polarsys.capella.core.data.fa.AbstractFunction f =
+                            (org.polarsys.capella.core.data.fa.AbstractFunction) obj;
+                    if (name.equals(f.getName()))
+                        return f;
+                }
+            }
+        }
         return null;
     }
 
@@ -412,5 +427,48 @@ public class ModelHelper {
             }
         }
         return null;
+    }
+
+    /**
+     * Finds a Physical Function by its exact name within the Physical Architecture.
+     */
+    public static org.polarsys.capella.core.data.pa.PhysicalFunction findPhysicalFunctionByName(
+            org.polarsys.capella.core.data.pa.PhysicalArchitecture pa, String name) {
+        if (pa == null || name == null)
+            return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = pa.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalFunction) {
+                org.polarsys.capella.core.data.pa.PhysicalFunction pf =
+                        (org.polarsys.capella.core.data.pa.PhysicalFunction) obj;
+                if (name.equals(pf.getName()))
+                    return pf;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets (or creates) the Root Physical Function.
+     * All user-defined physical functions must be sub-functions of the Root Physical Function.
+     */
+    public static org.polarsys.capella.core.data.pa.PhysicalFunction getRootPhysicalFunction(
+            org.polarsys.capella.core.data.pa.PhysicalArchitecture pa) {
+        org.polarsys.capella.core.data.pa.PhysicalFunctionPkg pkg =
+                (org.polarsys.capella.core.data.pa.PhysicalFunctionPkg) pa.getOwnedFunctionPkg();
+        if (pkg == null) {
+            pkg = org.polarsys.capella.core.data.pa.PaFactory.eINSTANCE.createPhysicalFunctionPkg();
+            pkg.setName("Physical Functions");
+            pa.setOwnedFunctionPkg(pkg);
+        }
+        if (!pkg.getOwnedPhysicalFunctions().isEmpty()) {
+            return pkg.getOwnedPhysicalFunctions().get(0);
+        }
+        org.polarsys.capella.core.data.pa.PhysicalFunction root =
+                org.polarsys.capella.core.data.pa.PaFactory.eINSTANCE.createPhysicalFunction();
+        root.setName("Root Physical Function");
+        pkg.getOwnedPhysicalFunctions().add(root);
+        return root;
     }
 }

@@ -611,6 +611,36 @@ public class DiagramServices {
         return null;
     }
 
+    public static void dumpMappings(Session session, String diagramName, String filepath) {
+        DDiagram diagram = getAbstractDDiagram(session, diagramName);
+        if (diagram == null) return;
+        try (java.io.FileWriter fw = new java.io.FileWriter(filepath)) {
+            java.util.List<Layer> allLayers = new java.util.ArrayList<>();
+            if (diagram.getDescription().getDefaultLayer() != null) {
+                allLayers.add(diagram.getDescription().getDefaultLayer());
+            }
+            allLayers.addAll(diagram.getDescription().getAdditionalLayers());
+
+            for (Layer layer : allLayers) {
+                fw.write("Layer: " + layer.getName() + "\\n");
+                for (ContainerMapping mapping : layer.getContainerMappings()) {
+                    dumpMappingRecursive(fw, mapping, "  ");
+                }
+            }
+        } catch (Exception e) {}
+    }
+
+    private static void dumpMappingRecursive(java.io.FileWriter fw, org.eclipse.sirius.diagram.description.ContainerMapping mapping, String indent) throws java.io.IOException {
+        fw.write(indent + "ContainerMapping: " + mapping.getName() + " (Label: " + mapping.getLabel() + ")\\n");
+        for (org.eclipse.sirius.diagram.description.ContainerMapping sub : mapping.getSubContainerMappings()) {
+            fw.write(indent + "  [Sub] ");
+            dumpMappingRecursive(fw, sub, indent + "  ");
+        }
+        for (org.eclipse.sirius.diagram.description.ContainerMapping reused : mapping.getReusedContainerMappings()) {
+            fw.write(indent + "  [Reused] ContainerMapping: " + reused.getName() + " (Label: " + reused.getLabel() + ")\\n");
+        }
+    }
+
     public static void visualizeExistingExchanges(Session session, String diagramName) {
         DDiagram diagram = getAbstractDDiagram(session, diagramName);
         if (diagram == null)

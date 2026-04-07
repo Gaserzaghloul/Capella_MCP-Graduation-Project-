@@ -176,7 +176,17 @@ public class PhysicalArchitectureDelegator {
                                         parentNode.getOwnedFeatures().add(part);
 
                                         // 3. Create View on Diagram
-                                        DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+                                        org.eclipse.sirius.diagram.DDiagramElement de = null;
+                                        if (!parentNode.getRepresentingParts().isEmpty()) {
+                                            org.polarsys.capella.core.data.cs.Part parentPart = parentNode.getRepresentingParts().get(0);
+                                            de = DiagramServices.createContainerNested(session, diagramName, parentPart, part, "PAB_Deployment");
+                                            if (de == null) {
+                                                de = DiagramServices.createContainerNested(session, diagramName, parentPart, part, "PAB_PC");
+                                            }
+                                        }
+                                        if (de == null) {
+                                            de = DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
+                                        }
 
                                         result[0] = "SUCCESS: Created Behaviour Node PC '" + name + "' inside '"
                                                 + parentNodeName
@@ -252,16 +262,28 @@ public class PhysicalArchitectureDelegator {
                                         behaviorPc.getOwnedFeatures().add(behaviorPart);
                                     }
 
-                                    // In Capella 6, deployment is modelled as a PartDeploymentLink owned by the
-                                    // node component
+                                    // Find or create the node PC's representative Part
+                                    org.polarsys.capella.core.data.cs.Part nodePart = null;
+                                    if (!nodePc.getRepresentingParts().isEmpty()) {
+                                        nodePart = nodePc.getRepresentingParts().get(0);
+                                    }
+                                    if (nodePart == null) {
+                                        nodePart = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE.createPart();
+                                        nodePart.setName(nodePcName);
+                                        nodePart.setAbstractType(nodePc);
+                                        nodePc.getOwnedFeatures().add(nodePart);
+                                    }
+
+                                    // In Capella 6, deployment is modelled as a PartDeploymentLink
                                     org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink deployment = org.polarsys.capella.core.data.pa.deployment.DeploymentFactory.eINSTANCE
                                             .createPartDeploymentLink();
 
-                                    // Set the element to be deployed
+                                    // Set the element to be deployed and its location
                                     deployment.setDeployedElement(behaviorPart);
+                                    deployment.setLocation(nodePart);
 
-                                    // Add to node component's owned deployments
-                                    nodePc.getOwnedDeploymentLinks().add(deployment);
+                                    // Add to Physical Architecture
+                                    pa.getOwnedDeployments().add(deployment);
 
                                     result[0] = "SUCCESS: Deployed Behavior PC '" + behaviorPcName + "' onto Node PC '"
                                             + nodePcName + "'.";
@@ -273,6 +295,215 @@ public class PhysicalArchitectureDelegator {
                     e.printStackTrace();
                     result[0] = "ERROR: " + e.getMessage();
                 }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String createPhysicalFunction(final String name) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            ExecutionHelper.runSafe(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                            .getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Physical Function") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+                                    org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                            .findPhysicalArchitecture(project);
+                                    if (pa != null) {
+                                        org.polarsys.capella.core.data.pa.PhysicalFunction function = org.polarsys.capella.core.data.pa.PaFactory.eINSTANCE
+                                                .createPhysicalFunction();
+                                        function.setName(name);
+                                        // Functions MUST be sub-functions of the Root Physical Function
+                                        org.polarsys.capella.core.data.pa.PhysicalFunction rootPF = ModelHelper
+                                                .getRootPhysicalFunction(pa);
+                                        rootPF.getOwnedFunctions().add(function);
+                                        result[0] = "SUCCESS: Created Physical Function '" + name + "'.";
+                                    } else {
+                                        result[0] = "ERROR: Physical Architecture not found.";
+                                    }
+                                }
+                            });
+                    session.save(new NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String allocatePhysicalFunction(final String functionName, final String componentName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            ExecutionHelper.runSafe(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
+                            .getTransactionalEditingDomain();
+                    domain.getCommandStack().execute(
+                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Allocate Physical Function") {
+                                @Override
+                                protected void doExecute() {
+                                    org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
+                                            .findProject(session);
+                                    org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                                            .findPhysicalArchitecture(project);
+                                    if (pa == null) {
+                                        result[0] = "ERROR: Physical Architecture not found.";
+                                        return;
+                                    }
+
+                                    org.polarsys.capella.core.data.pa.PhysicalFunction pf = ModelHelper
+                                            .findPhysicalFunctionByName(pa, functionName);
+                                    org.polarsys.capella.core.data.pa.PhysicalComponent pc = ModelHelper
+                                            .findPhysicalComponentByName(pa, componentName);
+
+                                    if (pf == null) {
+                                        result[0] = "ERROR: Physical Function '" + functionName + "' not found.";
+                                        return;
+                                    }
+                                    if (pc == null) {
+                                        result[0] = "ERROR: Physical Component '" + componentName + "' not found.";
+                                        return;
+                                    }
+
+                                    org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation alloc = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
+                                            .createComponentFunctionalAllocation();
+                                    alloc.setTargetElement(pf);
+                                    alloc.setSourceElement(pc);
+                                    pc.getOwnedFunctionalAllocation().add(alloc);
+
+                                    result[0] = "SUCCESS: Allocated Physical Function '" + functionName
+                                            + "' to Physical Component '" + componentName + "'.";
+                                }
+                            });
+                    session.save(new NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String listPhysicalFunctions() {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            ExecutionHelper.runSafe(() -> {
+                org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
+                org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                        .findPhysicalArchitecture(project);
+                if (pa == null) {
+                    result[0] = "ERROR: Physical Architecture not found.";
+                    return;
+                }
+
+                StringBuilder sb = new StringBuilder("Physical Functions:\n");
+                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> it = pa.eAllContents();
+                int count = 0;
+                while (it.hasNext()) {
+                    org.eclipse.emf.ecore.EObject obj = it.next();
+                    if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalFunction) {
+                        org.polarsys.capella.core.data.pa.PhysicalFunction pf = (org.polarsys.capella.core.data.pa.PhysicalFunction) obj;
+                        sb.append("  - ").append(pf.getName());
+                        // Show allocation info
+                        if (!pf.getComponentFunctionalAllocations().isEmpty()) {
+                            for (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation a : pf
+                                    .getComponentFunctionalAllocations()) {
+                                if (a.getSourceElement() != null) {
+                                    sb.append(" [allocated to: ");
+                                    try {
+                                        org.eclipse.emf.ecore.EStructuralFeature nameF = a.getSourceElement().eClass()
+                                                .getEStructuralFeature("name");
+                                        if (nameF != null)
+                                            sb.append(a.getSourceElement().eGet(nameF));
+                                    } catch (Exception e) {
+                                        sb.append("unknown");
+                                    }
+                                    sb.append("]");
+                                }
+                            }
+                        }
+                        sb.append("\n");
+                        count++;
+                    }
+                }
+                sb.append("Total: ").append(count);
+                result[0] = sb.toString();
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String listPhysicalComponents() {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null)
+                return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            ExecutionHelper.runSafe(() -> {
+                org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
+                org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
+                        .findPhysicalArchitecture(project);
+                if (pa == null) {
+                    result[0] = "ERROR: Physical Architecture not found.";
+                    return;
+                }
+
+                StringBuilder sb = new StringBuilder("Physical Components:\n");
+                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> it = pa.eAllContents();
+                int count = 0;
+                while (it.hasNext()) {
+                    org.eclipse.emf.ecore.EObject obj = it.next();
+                    if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                        org.polarsys.capella.core.data.pa.PhysicalComponent pc = (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                        String nature = (pc.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE)
+                                ? "NODE"
+                                : "BEHAVIOR";
+                        sb.append("  - [").append(nature).append("] ").append(pc.getName());
+                        // Show parent if nested
+                        if (pc.eContainer() instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                            sb.append(" (inside: ")
+                                    .append(((org.polarsys.capella.core.data.pa.PhysicalComponent) pc.eContainer())
+                                            .getName())
+                                    .append(")");
+                        }
+                        sb.append("\n");
+                        count++;
+                    }
+                }
+                sb.append("Total: ").append(count);
+                result[0] = sb.toString();
             });
             return result[0];
         } catch (Exception e) {
