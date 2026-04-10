@@ -9,10 +9,14 @@ from mcp_server import call_tool, __name__ as mcp_server_module
 @pytest.fixture
 def mock_capella_hands():
     """
-    Creates a fake Java gateway entry point (hands) so we can test the MCP Python server
+    Creates a fake Java gateway entry point so we can test the MCP Python server
     without actually having Capella running.
     """
-    with patch('mcp_server.hands', new_callable=MagicMock) as mock_hands:
+    import mcp_server
+    mcp_server.control_layer = None  # Reset global state for isolation
+
+    with patch('mcp_server.hands', new_callable=MagicMock) as mock_hands, \
+         patch('py4j.java_collections.ListConverter.convert', side_effect=lambda self, x, y=None: x):
         
         # Define what the fake Java methods should return when the Python server calls them
         mock_hands.ping.return_value = "Pong from modular Capella Hands! 🎯"
@@ -40,6 +44,8 @@ def mock_capella_hands():
 # Pytest fixture to simulate a disconnected state
 @pytest.fixture
 def disconnected_capella_hands():
+    import mcp_server
+    mcp_server.control_layer = None
     with patch('mcp_server.hands', None):
         yield None
 
@@ -107,8 +113,6 @@ async def test_disconnected_error(disconnected_capella_hands):
     result = await call_tool("create_logical_component", {"name": "Test"})
     
     assert "ERROR: Not connected to Capella" in result[0].text
-
-
 
 # ── PHASE 1: WIRING ─────────────────────────────────────────────────────────
 
@@ -193,3 +197,45 @@ async def test_deploy_behavior_pc(mock_capella_hands):
     mock_capella_hands.deployBehaviorPcToNodePc.assert_called_once_with(
         "ThermostatCtrl_SW", "ECU Main Board"
     )
+
+# ── PHASE 2: BATCHING & CONTROL LAYER ACCUMULATION ─────────────────────────
+
+@pytest.mark.asyncio
+async def test_execute_batch(mock_capella_hands):
+    """Test that execute_batch maps correctly through the executor."""
+    # Java mock must return a batch log string for executeBatchCalls
+    mock_capella_hands.executeBatchCalls.return_value = "STATUS: SUCCESS\nExecuted: 2 / 2\nFailed: 0"
+    
+    args = {
+        "commands": [
+            {"tool": "create_logical_component", "args": {"name": "Test1"}},
+            {"tool": "allocate_logical_function", "args": {"function_name": "Func1", "component_name": "Test1"}}
+        ],
+        "skip_refresh": True
+    }
+    result = await call_tool("execute_batch", args)
+    
+    assert "SUCCESS" in result[0].text
+    mock_capella_hands.executeBatchCalls.assert_called_once()
+
+@pytest.mark.asyncio
+async def test_accumulation_mode_transparent_upgrade(mock_capella_hands):
+    """Test that legacy begin_batch -> atomic ops -> end_batch auto-converts to execute_batch."""
+    mock_capella_hands.executeBatchCalls.return_value = "STATUS: SUCCESS\nExecuted: 2 / 2\nFailed: 0"
+    
+    # 1. Start batch
+    res1 = await call_tool("begin_batch", {})
+    assert "BATCH_STARTED" in res1[0].text
+    
+    # 2. Buffer ops (should NOT call java yet)
+    await call_tool("create_logical_component", {"name": "Acc1"})
+    await call_tool("allocate_logical_function", {"function_name": "AccFunc", "component_name": "Acc1"})
+    
+    mock_capella_hands.createLogicalComponent.assert_not_called()
+    mock_capella_hands.allocateLogicalFunctionToLogicalComponent.assert_not_called()
+    
+    # 3. End batch (should secretly fire executeBatchCalls)
+    res3 = await call_tool("end_batch", {"skip_refresh": False})
+    
+    assert "SUCCESS" in res3[0].text
+    mock_capella_hands.executeBatchCalls.assert_called_once()
