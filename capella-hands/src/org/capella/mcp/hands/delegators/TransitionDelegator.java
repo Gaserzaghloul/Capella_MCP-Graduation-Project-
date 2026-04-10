@@ -45,7 +45,7 @@ public class TransitionDelegator {
                             .getExecutionManager(session.getTransactionalEditingDomain());
 
                     em.execute(transitionCmd);
-                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                     result[0] = "SUCCESS: Transitioned System Function '" + systemFunctionName
                             + "' to Logical Architecture.";
@@ -105,7 +105,7 @@ public class TransitionDelegator {
                                     }
                                 }
                             });
-                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -155,7 +155,7 @@ public class TransitionDelegator {
                             .getInstance()
                             .getExecutionManager(session.getTransactionalEditingDomain());
                     em.execute(transitionCmd);
-                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                     result[0] = "SUCCESS: Transitioned Logical Actor '" + actorName + "' to Physical Architecture.";
                 } catch (Exception e) {
@@ -239,7 +239,7 @@ public class TransitionDelegator {
                             }
                         }
 
-                        session.save(monitor);
+                        if (!ExecutionHelper.isDeferSave()) session.save(monitor);
                         ExecutionHelper.refreshWorkspace();
                         result[0] = "SUCCESS: Transitioned " + transitioned
                                 + " elements from System Analysis to Logical Architecture.";
@@ -275,7 +275,7 @@ public class TransitionDelegator {
                                 em.execute(lcCmd);
                             }
                         }
-                        session.save(monitor);
+                        if (!ExecutionHelper.isDeferSave()) session.save(monitor);
                         ExecutionHelper.refreshWorkspace();
                         result[0] = "SUCCESS: Transitioned " + allLCs.size()
                                 + " Logical Components to Physical Architecture.";

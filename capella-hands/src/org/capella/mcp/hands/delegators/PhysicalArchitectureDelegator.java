@@ -66,12 +66,8 @@ public class PhysicalArchitectureDelegator {
                                     }
                                 }
                             });
-                    session.save(new NullProgressMonitor());
-                    try {
-                        org.eclipse.core.resources.ResourcesPlugin.getWorkspace().getRoot()
-                                .refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, null);
-                    } catch (Exception re) {
-                    }
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
                     result[0] = "ERROR: " + e.getMessage();
@@ -147,7 +143,7 @@ public class PhysicalArchitectureDelegator {
                                             + ".";
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -217,7 +213,7 @@ public class PhysicalArchitectureDelegator {
                                     }
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -290,7 +286,7 @@ public class PhysicalArchitectureDelegator {
                                     }
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -385,7 +381,7 @@ public class PhysicalArchitectureDelegator {
                                             + nodePcName + "'.";
                                 }
                             });
-                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -431,7 +427,7 @@ public class PhysicalArchitectureDelegator {
                                     }
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -492,7 +488,7 @@ public class PhysicalArchitectureDelegator {
                                             + "' to Physical Component '" + componentName + "'.";
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -605,5 +601,62 @@ public class PhysicalArchitectureDelegator {
         } catch (Exception e) {
             return "ERROR: " + e.getMessage();
         }
+    }
+
+    // ── MERGED TOOLS ──────────────────────────────────────────────────────────
+
+    /**
+     * Creates a Physical Function AND allocates it to a component in one operation.
+     * Saves exactly 1 round-trip compared to calling createPhysicalFunction +
+     * allocatePhysicalFunction separately.
+     */
+    public String createAndAllocatePhysicalFunction(final String functionName, final String componentName) {
+        ExecutionHelper.beginBatch();
+        try {
+            String r1 = createPhysicalFunction(functionName);
+            if (r1.startsWith("ERROR")) return r1;
+            String r2 = allocatePhysicalFunction(functionName, componentName);
+            return r1 + "\n" + r2;
+        } finally {
+            ExecutionHelper.endBatch();
+        }
+    }
+    /**
+     * HIGH-LEVEL WORKFLOW: Creates a Node PC and deploys an existing Behaviour PC onto it.
+     * Prevents containment violations by assuming the Behaviour PC is already a sibling
+     * at the root (e.g. from transition_entire_layer).
+     *
+     * @param diagramName     PAB diagram to visualise on
+     * @param nodeName        Name of the new Node PC (hardware board)
+     * @param behaviourName   Name of the existing Behaviour PC (software module)
+     * @param parentNodeName  Optional parent Node PC (empty = root)
+     */
+    public String createPaHardwareModule(final String diagramName,
+            final String nodeName, final String behaviourName, final String parentNodeName) {
+        ExecutionHelper.beginBatch();
+        StringBuilder report = new StringBuilder();
+        int errors = 0;
+        try {
+            String r;
+
+            // 1. Create Node PC
+            r = createNodePC(diagramName, parentNodeName != null ? parentNodeName : "", nodeName);
+            report.append(r).append("\n");
+            if (r.startsWith("ERROR")) errors++;
+
+            // 2. Deploy Behaviour PC onto Node PC (since it's a sibling, we don't nest it)
+            if (behaviourName != null && !behaviourName.trim().isEmpty()) {
+                if (errors == 0) {
+                    r = deployBehaviorPcToNodePc(behaviourName, nodeName);
+                    report.append(r).append("\n");
+                    if (r.startsWith("ERROR")) errors++;
+                }
+            }
+        } finally {
+            String batchResult = ExecutionHelper.endBatch(false);
+            report.append(batchResult).append("\n");
+        }
+        report.insert(0, (errors == 0 ? "SUCCESS" : "PARTIAL (" + errors + " error(s))") + ": PA hardware module created.\n");
+        return report.toString();
     }
 }

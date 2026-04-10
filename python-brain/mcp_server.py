@@ -11,12 +11,22 @@ import asyncio
 
 import sys
 
+# Force UTF-8 output encoding on Windows (PowerShell defaults to cp1252/cp1256
+# which cannot encode emoji characters returned by Capella Java methods).
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+from control_layer.engine import ControlLayerEngine
+
 # Initialize MCP Server
 app = Server("capella-mcp")
 
 # Connect to Java Gateway (will be initialized in main)
 gateway = None
 hands = None
+control_layer = None
 
 @app.list_tools()
 async def list_tools() -> list[Tool]:
@@ -41,10 +51,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "The name of the new project to create."
+                        "description": "[REQUIRED] The name of the new project to create."
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -55,10 +64,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "The name of the project in the Capella Project Explorer (e.g., 'Library')"
+                        "description": "[REQUIRED] The name of the project in the Capella Project Explorer (e.g., 'Library')"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -69,10 +77,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "The name of the project to close in Capella."
+                        "description": "[REQUIRED] The name of the project to close in Capella."
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -93,10 +100,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the logical component to create"
+                        "description": "[REQUIRED] Name of the logical component to create"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -107,10 +113,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the new physical component"
+                        "description": "[REQUIRED] Name of the new physical component"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -119,11 +124,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string"},
+                    "name": {"type": "string", "description": "[REQUIRED] Name of the Physical Actor to create"},
                     "logical_actor_name": {"type": "string", "description": "Optional Logical Actor to realize"},
                     "diagram_name": {"type": "string", "description": "Optional PAB diagram name for visualization"}
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -140,10 +144,9 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Name of the new diagram"},
+                    "name": {"type": "string", "description": "[REQUIRED] Name of the new diagram"},
                     "target_component_names": {"type": "string", "description": "Comma-separated names of Logical Components to show on the diagram (e.g. 'LogicalNavSystem, LogicControl')"}
-                },
-                "required": ["name"],
+                }
             },
         ),
         Tool(
@@ -154,14 +157,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the new PAB diagram"
+                        "description": "[REQUIRED] Name of the new PAB diagram"
                     },
                     "target_node_names": {
                         "type": "string",
                         "description": "Optional. Comma-separated names of Node PCs to show. If omitted, all nodes are shown."
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -172,7 +174,7 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "diagram_name": {
                         "type": "string",
-                        "description": "Name of the PAB diagram to add the Node PC to"
+                        "description": "[REQUIRED] Name of the PAB diagram to add the Node PC to"
                     },
                     "parent_node_name": {
                         "type": "string",
@@ -180,10 +182,9 @@ async def list_tools() -> list[Tool]:
                     },
                     "name": {
                         "type": "string",
-                        "description": "Name of the new Node PC"
+                        "description": "[REQUIRED] Name of the new Node PC"
                     }
-                },
-                "required": ["diagram_name", "name"]
+                }
             }
         ),
         Tool(
@@ -194,31 +195,22 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "diagram_name": {
                         "type": "string",
-                        "description": "Name of the PAB diagram to add the Behaviour Node PC to"
+                        "description": "[REQUIRED] Name of the PAB diagram to add the Behaviour Node PC to"
                     },
                     "parent_node_name": {
                         "type": "string",
-                        "description": "Name of the existing parent Node PC to contain this behaviour node"
+                        "description": "[REQUIRED] Name of the existing parent Node PC to contain this behaviour node"
                     },
                     "name": {
                         "type": "string",
-                        "description": "Name of the new Behaviour Node PC"
+                        "description": "[REQUIRED] Name of the new Behaviour Node PC"
                     }
-                },
-                "required": ["diagram_name", "parent_node_name", "name"]
+                }
             }
         ),
         Tool(
             name="get_model_info",
             description="Get information about the current Capella model and active sessions",
-            inputSchema={
-                "type": "object",
-                "properties": {}
-            }
-        ),
-        Tool(
-            name="ping",
-            description="Test connection to Capella Hands Gateway",
             inputSchema={
                 "type": "object",
                 "properties": {}
@@ -240,10 +232,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the system actor to create (e.g. 'User', 'Sensor')"
+                        "description": "[REQUIRED] Name of the system actor to create (e.g. 'User', 'Sensor')"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -254,10 +245,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the system function to create"
+                        "description": "[REQUIRED] Name of the system function to create"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -268,14 +258,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "function_name": {
                         "type": "string",
-                        "description": "Name of the system function"
+                        "description": "[REQUIRED] Name of the system function"
                     },
                     "component_name": {
                         "type": "string",
-                        "description": "Name of the system component to allocate it to"
+                        "description": "[REQUIRED] Name of the system component to allocate it to"
                     }
-                },
-                "required": ["function_name", "component_name"]
+                }
             }
         ),
         Tool(
@@ -286,14 +275,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the new SAB diagram"
+                        "description": "[REQUIRED] Name of the new SAB diagram"
                     },
                     "target_component_names": {
                         "type": "string",
                         "description": "Optional. Comma-separated names of System Components to show (e.g. 'NavSystem, Control'). If omitted, all sub-components are shown."
                     }
-                },
-                "required": ["name"],
+                }
             },
         ),
         Tool(
@@ -304,10 +292,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the System Function to transition"
+                        "description": "[REQUIRED] Name of the System Function to transition"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -318,10 +305,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the System Actor to transition"
+                        "description": "[REQUIRED] Name of the System Actor to transition"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -332,10 +318,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the Logical Actor to transition"
+                        "description": "[REQUIRED] Name of the Logical Actor to transition"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -346,10 +331,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Exact name of the diagram to refresh (e.g. 'Nav SAB')"
+                        "description": "[REQUIRED] Exact name of the diagram to refresh (e.g. 'Nav SAB')"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -357,8 +341,7 @@ async def list_tools() -> list[Tool]:
             description="Lists all Logical Functions in the Logical Architecture layer. Use this to verify that transition_system_function created logical functions successfully.",
             inputSchema={
                 "type": "object",
-                "properties": {},
-                "required": []
+                "properties": {}
             }
         ),
         Tool(
@@ -369,14 +352,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "function_name": {
                         "type": "string",
-                        "description": "Name of the Logical Function"
+                        "description": "[REQUIRED] Name of the Logical Function"
                     },
                     "component_name": {
                         "type": "string",
-                        "description": "Name of the Logical Component to allocate it to"
+                        "description": "[REQUIRED] Name of the Logical Component to allocate it to"
                     }
-                },
-                "required": ["function_name", "component_name"]
+                }
             }
         ),
 
@@ -389,18 +371,17 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "source_function_name": {
                         "type": "string",
-                        "description": "Name of the source function (where data comes FROM)"
+                        "description": "[REQUIRED] Name of the source function (where data comes FROM)"
                     },
                     "target_function_name": {
                         "type": "string",
-                        "description": "Name of the target function (where data goes TO)"
+                        "description": "[REQUIRED] Name of the target function (where data goes TO)"
                     },
                     "name": {
                         "type": "string",
-                        "description": "Display name of the exchange (e.g. 'user target obj', 'heating command')"
+                        "description": "[REQUIRED] Display name of the exchange (e.g. 'user target obj', 'heating command')"
                     }
-                },
-                "required": ["source_function_name", "target_function_name", "name"]
+                }
             }
         ),
         Tool(
@@ -411,18 +392,17 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "source_component_name": {
                         "type": "string",
-                        "description": "Name of the source component"
+                        "description": "[REQUIRED] Name of the source component"
                     },
                     "target_component_name": {
                         "type": "string",
-                        "description": "Name of the target component"
+                        "description": "[REQUIRED] Name of the target component"
                     },
                     "name": {
                         "type": "string",
-                        "description": "Display name of the component exchange (e.g. 'heating command')"
+                        "description": "[REQUIRED] Display name of the component exchange (e.g. 'heating command')"
                     }
-                },
-                "required": ["source_component_name", "target_component_name", "name"]
+                }
             }
         ),
         Tool(
@@ -431,9 +411,8 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Capability name (e.g. 'Maintain Room Temperature')"}
-                },
-                "required": ["name"]
+                    "name": {"type": "string", "description": "[REQUIRED] Capability name (e.g. 'Maintain Room Temperature')"}
+                }
             }
         ),
         Tool(
@@ -442,10 +421,9 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "capability_name": {"type": "string"},
-                    "actor_name": {"type": "string"}
-                },
-                "required": ["capability_name", "actor_name"]
+                    "capability_name": {"type": "string", "description": "[REQUIRED] Name of the Capability"},
+                    "actor_name": {"type": "string", "description": "[REQUIRED] Name of the Actor to involve"}
+                }
             }
         ),
         Tool(
@@ -454,10 +432,9 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "exchange_name": {"type": "string"},
-                    "kind_literal": {"type": "string"}
-                },
-                "required": ["exchange_name", "kind_literal"]
+                    "exchange_name": {"type": "string", "description": "[REQUIRED] Name of the ComponentExchange"},
+                    "kind_literal": {"type": "string", "description": "[REQUIRED] Kind literal, e.g. 'FLOW'"}
+                }
             }
         ),
         Tool(
@@ -468,18 +445,17 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "source_node_name": {
                         "type": "string",
-                        "description": "Name of the source Node PC"
+                        "description": "[REQUIRED] Name of the source Node PC"
                     },
                     "target_node_name": {
                         "type": "string",
-                        "description": "Name of the target Node PC"
+                        "description": "[REQUIRED] Name of the target Node PC"
                     },
                     "name": {
                         "type": "string",
-                        "description": "Display name of the physical link (e.g. 'CAN Bus', 'Ethernet')"
+                        "description": "[REQUIRED] Display name of the physical link (e.g. 'CAN Bus', 'Ethernet')"
                     }
-                },
-                "required": ["source_node_name", "target_node_name", "name"]
+                }
             }
         ),
         Tool(
@@ -491,10 +467,9 @@ async def list_tools() -> list[Tool]:
                     "direction": {
                         "type": "string",
                         "enum": ["SA_TO_LA", "LA_TO_PA"],
-                        "description": "Direction of transition: 'SA_TO_LA' or 'LA_TO_PA'"
+                        "description": "[REQUIRED] Direction of transition: 'SA_TO_LA' or 'LA_TO_PA'"
                     }
-                },
-                "required": ["direction"]
+                }
             }
         ),
         Tool(
@@ -505,14 +480,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "functional_exchange_name": {
                         "type": "string",
-                        "description": "Name of the Functional Exchange"
+                        "description": "[REQUIRED] Name of the Functional Exchange"
                     },
                     "component_exchange_name": {
                         "type": "string",
-                        "description": "Name of the Component Exchange to allocate it to"
+                        "description": "[REQUIRED] Name of the Component Exchange to allocate it to"
                     }
-                },
-                "required": ["functional_exchange_name", "component_exchange_name"]
+                }
             }
         ),
         Tool(
@@ -523,14 +497,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "behavior_pc_name": {
                         "type": "string",
-                        "description": "Name of the Behavior PC (software component) to deploy"
+                        "description": "[REQUIRED] Name of the Behavior PC (software component) to deploy"
                     },
                     "node_pc_name": {
                         "type": "string",
-                        "description": "Name of the Node PC (hardware board) to deploy onto"
+                        "description": "[REQUIRED] Name of the Node PC (hardware board) to deploy onto"
                     }
-                },
-                "required": ["behavior_pc_name", "node_pc_name"]
+                }
             }
         ),
 
@@ -543,10 +516,9 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Name of the new Physical Function to create"
+                        "description": "[REQUIRED] Name of the new Physical Function to create"
                     }
-                },
-                "required": ["name"]
+                }
             }
         ),
         Tool(
@@ -557,14 +529,13 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "function_name": {
                         "type": "string",
-                        "description": "Name of the Physical Function to allocate"
+                        "description": "[REQUIRED] Name of the Physical Function to allocate"
                     },
                     "component_name": {
                         "type": "string",
-                        "description": "Name of the Physical Component (Behaviour PC) to allocate it to"
+                        "description": "[REQUIRED] Name of the Physical Component (Behaviour PC) to allocate it to"
                     }
-                },
-                "required": ["function_name", "component_name"]
+                }
             }
         ),
         Tool(
@@ -572,8 +543,7 @@ async def list_tools() -> list[Tool]:
             description="Lists all Physical Functions in the Physical Architecture layer. Use this to verify functions were created or transitioned correctly.",
             inputSchema={
                 "type": "object",
-                "properties": {},
-                "required": []
+                "properties": {}
             }
         ),
         Tool(
@@ -581,8 +551,124 @@ async def list_tools() -> list[Tool]:
             description="Lists all Physical Components (Node PCs and Behaviour PCs) in the Physical Architecture layer with their nature (NODE/BEHAVIOR).",
             inputSchema={
                 "type": "object",
-                "properties": {},
-                "required": []
+                "properties": {}
+            }
+        ),
+
+        # ── PERFORMANCE: BATCH MODE ─────────────────────────────────────────
+        Tool(
+            name="begin_batch",
+            description="[LEGACY / MULTI-STEP ONLY] Start an accumulation batch. Use this ONLY if you need to build a batch across multiple reasoning steps and cannot use execute_batch. The Control Layer will buffer your commands and execute them all at once when end_batch is called.",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        ),
+        Tool(
+            name="execute_batch",
+            description="[PRIMARY EXECUTION METHOD] The semantic execution planner. Pass an array of operations to execute them in a single validated transaction.\n\nSTRICT DECISION RULE:\n- ALWAYS use this tool if you need to execute 2 or more modeling operations in the same workflow/turn.\n- NEVER make multiple sequential tool calls in a row.\n- Use individual tools ONLY if you are doing a single, isolated operation.\n- NEVER place session tools (create_project, open_session, close_session) inside execute_batch. They MUST be called on their own in a separate tool call to allow Eclipse to settle.\n\nExample: {'commands': [{'tool': 'create_system_actor', 'args': {'name': 'Pilot'}}]}",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "commands": {
+                        "type": "array",
+                        "description": "Array of command objects indicating the tool and its arguments.",
+                        "items": {
+                            "type": "object"
+                        }
+                    },
+                    "skip_refresh": {
+                        "type": "boolean",
+                        "description": "If true, skips the UI refresh at the end of the batch (Lazy Refresh)."
+                    }
+                }
+            }
+        ),
+        Tool(
+            name="end_batch",
+            description="[LEGACY / MULTI-STEP ONLY] End and flush an accumulation batch started by begin_batch. This executes the buffered operations. ALWAYS PREFER execute_batch over begin_batch/end_batch sequences unless making cross-turn decisions.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "skip_refresh": {
+                        "type": "boolean",
+                        "description": "If true, skips the visual UI refresh entirely (Lazy Mode)."
+                    }
+                }
+            }
+        ),
+        Tool(
+            name="force_end_batch",
+            description="[RECOVERY] Emergency tool. Clears the Control Layer buffer and forcefully exits ALL Java batch levels without applying any changes. Use ONLY if an accumulation batch gets stuck or you must abort a begin_batch sequence.",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        ),
+
+        # ── PERFORMANCE: MERGED ATOMIC TOOLS ───────────────────────────────
+        Tool(
+            name="create_and_allocate_physical_function",
+            description="[MERGED] Create a Physical Function AND allocate it to a Behaviour PC in a single round-trip. Saves one Py4J call compared to calling create_physical_function + allocate_physical_function separately.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the new Physical Function"
+                    },
+                    "component_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the Behaviour PC to allocate it to"
+                    }
+                }
+            }
+        ),
+        Tool(
+            name="create_pa_hardware_module",
+            description="[WORKFLOW] Create a Node PC and deploy a Behaviour PC onto the Node. Intended for use after structural transitions (LA to PA) where Behaviour PCs already exist as root siblings.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "diagram_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the PAB diagram to visualise on"
+                    },
+                    "node_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the new Node PC (hardware board)"
+                    },
+                    "behaviour_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the Behaviour PC (software module) to deploy onto the node"
+                    },
+                    "parent_node_name": {
+                        "type": "string",
+                        "description": "Optional. Name of an existing Node PC to place this module inside."
+                    }
+                }
+            }
+        ),
+        # ── PERFORMANCE: HIGH-LEVEL WORKFLOW TOOLS ─────────────────────────
+        Tool(
+            name="setup_sa_layer",
+            description="[WORKFLOW] Set up the entire System Analysis layer in a single round-trip. Creates actors, functions, and allocations in one call — far fewer Py4J round-trips than calling create_system_actor + create_system_function + allocate_system_function individually. Note: functional exchanges still need to be created with create_functional_exchange.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "actors": {
+                        "type": "string",
+                        "description": "Comma-separated actor names, e.g. 'Pilot,Sensor,Controller'"
+                    },
+                    "functions": {
+                        "type": "string",
+                        "description": "Comma-separated 'functionName:actorName' pairs, e.g. 'Navigate:Pilot,Sense:Sensor'. The actorName is who the function is allocated to."
+                    },
+                    "exchanges": {
+                        "type": "string",
+                        "description": "Optional. Comma-separated 'sourceFn>targetFn:exchangeName' triples (noted in output; call create_functional_exchange separately for these)."
+                    }
+                }
             }
         )
     ]
@@ -624,208 +710,24 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             text="ERROR: Not connected to Capella. Make sure the Eclipse plugin is running and use the 'ping' tool to reconnect."
         )]
     
+    # ── CONTROL LAYER INTERCEPTION ──────────────────────────────────────────
+    # Most modeling tools are now handled by the deterministic Control Layer.
+    # This ensures consistency, validation, and performance optimization.
+    global control_layer
+    if control_layer is None and hands is not None:
+        control_layer = ControlLayerEngine(hands)
+
+    if control_layer is not None:
+        result = await control_layer.execute_request(name, arguments)
+        if result and not result.startswith("Unknown tool:"):
+            return [TextContent(type="text", text=f"{result}")]
+    
+    # Non-modeling / specialized fallback tools
     try:
         if name == "ping":
             # Already handled above
             pass
         
-        elif name == "create_logical_component":
-            component_name = arguments.get("name")
-            result = hands.createLogicalComponent(component_name)
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "create_physical_component":
-            component_name = arguments.get("name")
-            result = hands.createPhysicalComponent(component_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_physical_actor":
-            actor_name = arguments.get("name")
-            logical_actor_name = arguments.get("logical_actor_name", "")
-            diagram_name = arguments.get("diagram_name", "")
-            result = hands.createPhysicalActor(actor_name, logical_actor_name, diagram_name)
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "open_session":
-            project_name = arguments.get("name")
-            result = hands.openSession(project_name)
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "close_session":
-            project_name = arguments.get("name")
-            result = hands.closeSession(project_name)
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "list_sessions":
-            result = hands.listOpenSessions()
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "create_project":
-            project_name = arguments.get("name")
-            result = hands.createCapellaProject(project_name)
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "refresh_diagrams":
-            result = hands.refreshOpenDiagrams()
-            return [TextContent(type="text", text=f"{result}")]
-        
-        elif name == "get_model_info":
-            result = hands.getModelInfo()
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_lab_diagram":
-            diagram_name = arguments.get("name")
-            target_component_names = arguments.get("target_component_names", "")
-            result = hands.createLabDiagram(diagram_name, target_component_names)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_pab_diagram":
-            diagram_name = arguments.get("name")
-            target_node_names = arguments.get("target_node_names", "")
-            result = hands.createPabDiagram(diagram_name, target_node_names)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_node_pc":
-            diagram_name = arguments.get("diagram_name")
-            parent_node_name = arguments.get("parent_node_name", "") # Optional
-            component_name = arguments.get("name")
-            result = hands.createNodePC(diagram_name, parent_node_name, component_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_behaviour_node_pc":
-            diagram_name = arguments.get("diagram_name")
-            parent_node_name = arguments.get("parent_node_name")
-            component_name = arguments.get("name")
-            result = hands.createBehaviourNodePC(diagram_name, parent_node_name, component_name)
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "create_system_actor":
-            actor_name = arguments.get("name")
-            result = hands.createSystemActor(actor_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_system_function":
-            function_name = arguments.get("name")
-            result = hands.createSystemFunction(function_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "allocate_system_function":
-            function_name = arguments.get("function_name")
-            component_name = arguments.get("component_name")
-            result = hands.allocateSystemFunctionToSystemComponent(function_name, component_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_sab_diagram":
-            diagram_name = arguments.get("name")
-            target_component_names = arguments.get("target_component_names", "")
-            result = hands.createSabDiagram(diagram_name, target_component_names)
-            return [TextContent(type="text", text=f"{result}")]
-            
-        elif name == "transition_system_function":
-            function_name = arguments.get("name")
-            result = hands.transitionSystemFunctionToLogical(function_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "transition_system_actor":
-            actor_name = arguments.get("name")
-            result = hands.transitionSystemActorToLogical(actor_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "transition_logical_actor_to_physical":
-            actor_name = arguments.get("name")
-            result = hands.transitionLogicalActorToPhysical(actor_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "refresh_diagram":
-            diagram_name = arguments.get("name")
-            result = hands.refreshDiagram(diagram_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "list_logical_functions":
-            result = hands.listLogicalFunctions()
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "allocate_logical_function":
-            function_name = arguments.get("function_name")
-            component_name = arguments.get("component_name")
-            result = hands.allocateLogicalFunctionToLogicalComponent(function_name, component_name)
-            return [TextContent(type="text", text=f"{result}")]
-        
-        # ── PHASE 1: WIRING ──────────────────────────────────────────────────────
-        elif name == "create_functional_exchange":
-            source_fn = arguments.get("source_function_name")
-            target_fn = arguments.get("target_function_name")
-            exchange_name = arguments.get("name")
-            result = hands.createFunctionalExchange(source_fn, target_fn, exchange_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_component_exchange":
-            source_comp = arguments.get("source_component_name")
-            target_comp = arguments.get("target_component_name")
-            exchange_name = arguments.get("name")
-            result = hands.createComponentExchange(source_comp, target_comp, exchange_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_capability":
-            cap_name = arguments.get("name")
-            result = hands.createCapability(cap_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "involve_actor_in_capability":
-            cap_name = arguments.get("capability_name")
-            actor_name = arguments.get("actor_name")
-            result = hands.involveActorInCapability(cap_name, actor_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "set_component_exchange_kind":
-            ex_name = arguments.get("exchange_name")
-            kind_lit = arguments.get("kind_literal")
-            result = hands.setComponentExchangeKind(ex_name, kind_lit)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_physical_link":
-            source_node = arguments.get("source_node_name")
-            target_node = arguments.get("target_node_name")
-            link_name = arguments.get("name")
-            result = hands.createPhysicalLink(source_node, target_node, link_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "transition_entire_layer":
-            direction = arguments.get("direction")
-            result = hands.transitionEntireLayer(direction)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "allocate_functional_exchange":
-            fe_name = arguments.get("functional_exchange_name")
-            ce_name = arguments.get("component_exchange_name")
-            result = hands.allocateFunctionalExchangeToComponentExchange(fe_name, ce_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "deploy_behavior_pc":
-            behavior_pc = arguments.get("behavior_pc_name")
-            node_pc = arguments.get("node_pc_name")
-            result = hands.deployBehaviorPcToNodePc(behavior_pc, node_pc)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "create_physical_function":
-            function_name = arguments.get("name")
-            result = hands.createPhysicalFunction(function_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "allocate_physical_function":
-            function_name = arguments.get("function_name")
-            component_name = arguments.get("component_name")
-            result = hands.allocatePhysicalFunction(function_name, component_name)
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "list_physical_functions":
-            result = hands.listPhysicalFunctions()
-            return [TextContent(type="text", text=f"{result}")]
-
-        elif name == "list_physical_components":
-            result = hands.listPhysicalComponents()
-            return [TextContent(type="text", text=f"{result}")]
-
         else:
             return [TextContent(type="text", text=f"Unknown tool: {name}")]
     
@@ -834,7 +736,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
 async def main():
     """Main entry point"""
-    global gateway, hands
+    global gateway, hands, control_layer  # ← control_layer must be global
     
     print("[MCP SERVER] Starting...", file=sys.stderr)
     print("[MCP SERVER] Connecting to Capella Hands...", file=sys.stderr)
@@ -843,6 +745,10 @@ async def main():
         # Connect to Java Gateway
         gateway = JavaGateway(gateway_parameters=GatewayParameters(port=25333))
         hands = gateway.entry_point
+        
+        # Initialize Control Layer Engine (sets module-level variable)
+        control_layer = ControlLayerEngine(hands)
+        print("[MCP SERVER] Control Layer initialized.", file=sys.stderr)
         
         # Test connection
         response = hands.ping()

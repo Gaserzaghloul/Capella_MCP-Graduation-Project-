@@ -1,0 +1,147 @@
+from typing import Dict, Any, List
+from .rules import ExecutionPlan, ExecutionStrategy, TransactionStatus
+
+
+class ExecutionResult:
+    """Structured result returned from the Executor."""
+    def __init__(self, status: TransactionStatus, message: str, failing_step: int = -1):
+        self.status       = status
+        self.message      = message
+        self.failing_step = failing_step  # -1 means N/A
+
+    def __str__(self):
+        if self.status == TransactionStatus.FAILED:
+            step_info = f" (at step {self.failing_step})" if self.failing_step >= 0 else ""
+            return f"TRANSACTION FAILED{step_info}: {self.message}"
+        return self.message
+
+
+class Executor:
+    """
+    Hardened dispatch layer.
+    Strictly routes ExecutionPlans to Py4J calls.
+    Implements FAIL-FAST policy: if any step in a batch fails, execution
+    stops immediately and the transaction is marked FAILED.
+    """
+
+    def __init__(self, hands_gateway):
+        self.hands = hands_gateway
+
+    async def execute(self, plan: ExecutionPlan) -> str:
+        if plan.type == ExecutionStrategy.ATOMIC:
+            return self._execute_atomic(plan.selected_tool, plan.operations[0].get("args", {}))
+        elif plan.type == ExecutionStrategy.BATCH:
+            return self._execute_batch(plan.operations, plan.skip_refresh)
+        elif plan.type == ExecutionStrategy.WORKFLOW:
+            return self._execute_workflow(plan.selected_tool, plan.operations[0].get("args", {}))
+        else:
+            raise ValueError(f"CRITICAL: Unknown execution strategy '{plan.type}'")
+
+    # ── ATOMIC ────────────────────────────────────────────────────────────────
+
+    def _execute_atomic(self, tool: str, args: Dict[str, Any]) -> str:
+        from .executor_mapper import TOOL_TO_JAVA_METHOD
+        if tool not in TOOL_TO_JAVA_METHOD:
+            raise ValueError(f"Executor Error: No Java mapping for tool '{tool}'.")
+        java_method_name, arg_keys = TOOL_TO_JAVA_METHOD[tool]
+        method   = getattr(self.hands, java_method_name)
+        pos_args = [self._extract_arg(args, k) for k in arg_keys]
+        result   = str(method(*pos_args))
+        # Atomic failure propagation
+        if result.startswith("ERROR"):
+            raise RuntimeError(result)
+        return result
+
+    @staticmethod
+    def _extract_arg(args: Dict[str, Any], key: str) -> Any:
+        """
+        Type-safe argument extractor.
+        - Boolean params (skip_refresh) default to False, not "".
+        - All other params default to "" (safe for Java String).
+        """
+        _BOOLEAN_KEYS = {"skip_refresh"}
+        val = args.get(key)
+        if val is None:
+            return False if key in _BOOLEAN_KEYS else ""
+        return val
+
+
+    # ── BATCH (FAIL-FAST) ─────────────────────────────────────────────────────
+
+    def _execute_batch(self, operations: List[Dict[str, Any]], skip_refresh: bool) -> str:
+        """
+        Sends the normalized operation list to executeBatchCalls.
+        The Java side already has fail-fast semantics in its soft transaction log.
+        Python side additionally inspects the returned log for partial failures
+        and marks the entire transaction as FAILED if any step reports ERROR.
+        """
+        from .executor_mapper import TOOL_TO_JAVA_METHOD
+
+        method_names: List[str] = []
+        method_args:  List[List] = []
+
+        for i, op in enumerate(operations):
+            tool_name = op.get("tool")
+            tool_args = op.get("args", {})
+            if tool_name not in TOOL_TO_JAVA_METHOD:
+                raise ValueError(f"Executor Error: No Java mapping for batch tool '{tool_name}' at step {i}.")
+            java_method, arg_keys = TOOL_TO_JAVA_METHOD[tool_name]
+            method_names.append(java_method)
+            method_args.append([self._extract_arg(tool_args, k) for k in arg_keys])
+
+        # Convert Python lists to java.util.ArrayList for Py4J
+        from py4j.java_collections import ListConverter
+        gw_client = self.hands._gateway_client
+        converter = ListConverter()
+        
+        java_method_names = converter.convert(method_names, gw_client)
+        
+        # Convert nested lists (List of Lists)
+        java_method_args = converter.convert(
+            [converter.convert(args_list, gw_client) for args_list in method_args],
+            gw_client
+        )
+
+        raw_result = str(self.hands.executeBatchCalls(java_method_names, java_method_args, skip_refresh))
+
+        # ── FAILURE POLICY: inspect soft transaction log ──────────────────────
+        # Java returns a multi-line log; any line starting with "  ERROR" marks failure.
+        failing_step = self._detect_failure(raw_result, method_names)
+        if failing_step >= 0:
+            op_name = method_names[failing_step] if failing_step < len(method_names) else "unknown"
+            return (
+                f"TRANSACTION FAILED at step {failing_step} ({op_name}): "
+                f"Execution stopped. No further operations were applied.\n"
+                f"--- Batch Log ---\n{raw_result}"
+            )
+        return raw_result
+
+    @staticmethod
+    def _detect_failure(log: str, method_names: List[str]) -> int:
+        """
+        Scans the Java soft-transaction log for error markers.
+        Returns the index of the first failing step, or -1 if all passed.
+        """
+        for line in log.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("[ERROR]"):
+                # Try to infer step index from log position
+                for i, name in enumerate(method_names):
+                    if name in stripped:
+                        return i
+                return 0  # Unknown step, but still a failure
+        return -1
+
+    # ── WORKFLOW ──────────────────────────────────────────────────────────────
+
+    def _execute_workflow(self, tool: str, args: Dict[str, Any]) -> str:
+        if tool == "setup_sa_layer":
+            result = str(self.hands.setupSaLayer(
+                args.get("actors", ""),
+                args.get("functions", ""),
+                args.get("exchanges", "")
+            ))
+            if result.startswith("ERROR"):
+                return f"TRANSACTION FAILED: Workflow '{tool}' returned: {result}"
+            return result
+        return f"EXECUTION ERROR: Workflow '{tool}' handler not implemented."

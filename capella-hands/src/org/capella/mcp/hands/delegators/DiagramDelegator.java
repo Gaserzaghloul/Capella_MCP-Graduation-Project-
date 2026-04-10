@@ -329,8 +329,7 @@ public class DiagramDelegator {
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
                                 DiagramServices.visualizeExistingExchanges(session, diagramName);
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
-                                session.save(new NullProgressMonitor());
-                                result[0] = "SUCCESS: Created LAB diagram '" + diagramName + "'.";
+                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());;
                             } catch (Exception e) {
                                 e.printStackTrace();
                                 result[0] = "ERROR: " + e.getMessage();
@@ -593,8 +592,8 @@ public class DiagramDelegator {
                                 System.out.println("[JAVA] 🔄 Final routing refresh...");
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
 
-                                session.save(new NullProgressMonitor());
-                                result[0] = "SUCCESS: Created SAB diagram '" + diagramName
+                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                                result[0] = "SUCCESS: Created SAB diagram '" + diagramName 
                                         + "' with component '" + targetComponentName + "'. Check elements: "
                                         + createdElements.size();
                             } catch (Exception e) {
@@ -671,7 +670,7 @@ public class DiagramDelegator {
                         public void run() {
                             DiagramHelper.createDiagram(session, finalRoot, finalDesc, diagramName);
                             try {
-                                session.save(new NullProgressMonitor());
+                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                             } catch (Exception e) {
                             }
                         }
@@ -717,7 +716,7 @@ public class DiagramDelegator {
                                     new NullProgressMonitor());
                             DiagramServices.visualizeExistingExchanges(session, diagramName);
                             try {
-                                session.save(new NullProgressMonitor());
+                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                             } catch (Exception e) {
                             }
                         }
@@ -1193,7 +1192,7 @@ public class DiagramDelegator {
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
                                 DiagramServices.visualizeExistingExchanges(session, diagramName);
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
-                                session.save(new NullProgressMonitor());
+                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                                 result[0] = "SUCCESS: " + (diagramAlreadyExists ? "Updated" : "Created")
                                         + " PAB diagram '" + diagramName + "'.";
                             } catch (Exception e) {

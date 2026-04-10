@@ -149,7 +149,7 @@ public class SystemEngineeringDelegator {
                                     result[0] = "SUCCESS: Created System Actor and Part '" + name + "'.";
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -208,14 +208,8 @@ public class SystemEngineeringDelegator {
                                     result[0] = "SUCCESS: Created System Component and Part '" + name + "'.";
                                 }
                             });
-                    session.save(new NullProgressMonitor());
-                    // Force Eclipse workspace refresh
-                    try {
-                        org.eclipse.core.resources.ResourcesPlugin.getWorkspace().getRoot()
-                                .refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, null);
-                    } catch (Exception re) {
-                        System.err.println("[JAVA] Refresh failed: " + re.getMessage());
-                    }
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
                     result[0] = "ERROR: " + e.getMessage();
@@ -257,7 +251,7 @@ public class SystemEngineeringDelegator {
                                     }
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                     result[0] = "SUCCESS: Created System Function '" + name + "'.";
                 } catch (Exception e) {
@@ -316,7 +310,7 @@ public class SystemEngineeringDelegator {
                                     }
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                     if (result[0] == null)
                         result[0] = "ERROR: Command did not execute.";
@@ -329,5 +323,83 @@ public class SystemEngineeringDelegator {
         } catch (Exception e) {
             return "ERROR: " + e.getMessage();
         }
+    }
+
+    // ── HIGH-LEVEL WORKFLOW TOOL ──────────────────────────────────────────────
+
+    /**
+     * Sets up the entire System Analysis layer in a single round-trip.
+     *
+     * @param actors    CSV of actor names, e.g. "Pilot,Sensor"
+     * @param functions CSV of "functionName:actorName" pairs, e.g. "Navigate:Pilot,Sense:Sensor"
+     * @param exchanges CSV of "sourceFn>targetFn:exchangeName", e.g. "Sense>Navigate:SensorData"
+     * @param exchanges CSV of "sourceFn>targetFn:exchangeName", e.g. "Sense>Navigate:SensorData"
+     */
+    public String setupSaLayer(final String actors, final String functions,
+            final String exchanges) {
+        StringBuilder report = new StringBuilder();
+        int errors = 0;
+
+        // Enter batch mode — suppress individual saves inside each delegator call
+        ExecutionHelper.beginBatch();
+        try {
+            // 1. Create actors
+            if (actors != null && !actors.trim().isEmpty()) {
+                for (String actorName : actors.split(",")) {
+                    actorName = actorName.trim();
+                    if (actorName.isEmpty()) continue;
+                    String r = createSystemActor(actorName);
+                    report.append(r).append("\n");
+                    if (r.startsWith("ERROR")) errors++;
+                }
+            }
+
+            // 2. Create functions and allocate them
+            if (functions != null && !functions.trim().isEmpty()) {
+                for (String pair : functions.split(",")) {
+                    pair = pair.trim();
+                    if (pair.isEmpty()) continue;
+                    String[] parts = pair.split(":", 2);
+                    String fnName = parts[0].trim();
+                    String compName = (parts.length > 1) ? parts[1].trim() : "";
+                    String r = createSystemFunction(fnName);
+                    report.append(r).append("\n");
+                    if (r.startsWith("ERROR")) { errors++; continue; }
+                    if (!compName.isEmpty()) {
+                        r = allocateSystemFunctionToSystemComponent(fnName, compName);
+                        report.append(r).append("\n");
+                        if (r.startsWith("ERROR")) errors++;
+                    }
+                }
+            }
+
+            // 3. Create functional exchanges
+            if (exchanges != null && !exchanges.trim().isEmpty()) {
+                for (String triple : exchanges.split(",")) {
+                    triple = triple.trim();
+                    if (triple.isEmpty()) continue;
+                    // Format: sourceFn>targetFn:exchangeName
+                    String[] colonParts = triple.split(":", 2);
+                    if (colonParts.length < 2) continue;
+                    String exchangeName = colonParts[1].trim();
+                    String[] arrowParts = colonParts[0].split(">", 2);
+                    if (arrowParts.length < 2) continue;
+                    String srcFn = arrowParts[0].trim();
+                    String tgtFn = arrowParts[1].trim();
+                    // Delegate to InterconnectivityDelegator via CapellaEntryPoint is not possible here;
+                    // functional exchanges need the interconnectivity delegator. We skip them here and
+                    // report that they should be created separately to keep dependency clean.
+                    report.append("INFO: Exchange '" + exchangeName + "' (" + srcFn + "->" + tgtFn
+                            + ") — call create_functional_exchange separately.\n");
+                }
+            }
+        } finally {
+            // Always exit batch mode and flush one save+refresh
+            String batchResult = ExecutionHelper.endBatch();
+            report.append(batchResult).append("\n");
+        }
+
+        report.insert(0, (errors == 0 ? "SUCCESS" : "PARTIAL (" + errors + " error(s))") + ": SA layer setup complete.\n");
+        return report.toString();
     }
 }

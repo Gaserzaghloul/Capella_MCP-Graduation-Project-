@@ -64,12 +64,8 @@ public class LogicalArchitectureDelegator {
                                     }
                                 }
                             });
-                    session.save(new NullProgressMonitor());
-                    try {
-                        org.eclipse.core.resources.ResourcesPlugin.getWorkspace().getRoot()
-                                .refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, null);
-                    } catch (Exception re) {
-                    }
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                    ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
                     result[0] = "ERROR: " + e.getMessage();
@@ -165,7 +161,7 @@ public class LogicalArchitectureDelegator {
                                             + "' to Logical Component '" + componentName + "'.";
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                 } catch (Exception e) {
                     e.printStackTrace();
                     result[0] = "ERROR: " + e.getMessage();

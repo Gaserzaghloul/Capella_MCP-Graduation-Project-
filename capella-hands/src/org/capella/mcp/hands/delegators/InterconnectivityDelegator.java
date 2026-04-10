@@ -114,17 +114,24 @@ public class InterconnectivityDelegator {
                                         }
                                     }
 
-                                    // VISUALIZATION: Add the arrow to diagrams (SAB, LAB, and PAB)
-                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
-                                            .getAllRepresentations(session)) {
-                                        if (rep instanceof org.eclipse.sirius.diagram.DDiagram
-                                                && (rep.getName().contains("SAB") || rep.getName().contains("LAB")
-                                                        || rep.getName().contains("PAB"))) {
-                                            try {
-                                                DiagramServices.createEdge(session, rep.getName(), fop, fip, fe,
-                                                        "Functional Exchange");
-                                            } catch (Exception ignored) {
-                                            }
+                                    // VISUALIZATION: Add the arrow to diagrams (SAB, LAB, PAB)
+                                    // Cache the filtered list once — avoids N repeated AIRD full-scans.
+                                    java.util.List<org.eclipse.sirius.diagram.DDiagram> targetDiagrams =
+                                        new java.util.ArrayList<>();
+                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep :
+                                            org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                                                .getAllRepresentations(session)) {
+                                        if (rep instanceof org.eclipse.sirius.diagram.DDiagram) {
+                                            String rn = rep.getName();
+                                            if (rn.contains("SAB") || rn.contains("LAB") || rn.contains("PAB"))
+                                                targetDiagrams.add((org.eclipse.sirius.diagram.DDiagram) rep);
+                                        }
+                                    }
+                                    for (org.eclipse.sirius.diagram.DDiagram diag : targetDiagrams) {
+                                        try {
+                                            DiagramServices.createEdge(session, diag.getName(), fop, fip, fe,
+                                                    "Functional Exchange");
+                                        } catch (Exception ignored) {
                                         }
                                     }
 
@@ -132,7 +139,7 @@ public class InterconnectivityDelegator {
                                             + "' and added to diagrams.";
                                 }
                             });
-                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -247,18 +254,23 @@ public class InterconnectivityDelegator {
                                         return;
                                     }
 
-                                    // VISUALIZATION: Add the arrow to diagrams (SAB, LAB, and PAB)
-                                    boolean isPAComponent = (srcComp instanceof org.polarsys.capella.core.data.pa.PhysicalComponent);
-                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
-                                            .getAllRepresentations(session)) {
-                                        if (rep instanceof org.eclipse.sirius.diagram.DDiagram
-                                                && (rep.getName().contains("SAB") || rep.getName().contains("LAB")
-                                                        || rep.getName().contains("PAB"))) {
-                                            try {
-                                                DiagramServices.createEdge(session, rep.getName(), srcPort, tgtPort, ce,
-                                                        "Component Exchange");
-                                            } catch (Exception ignored) {
-                                            }
+                                    // VISUALIZATION: cache filtered diagram list once per call
+                                    java.util.List<org.eclipse.sirius.diagram.DDiagram> targetDiagrams =
+                                        new java.util.ArrayList<>();
+                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep :
+                                            org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                                                .getAllRepresentations(session)) {
+                                        if (rep instanceof org.eclipse.sirius.diagram.DDiagram) {
+                                            String rn = rep.getName();
+                                            if (rn.contains("SAB") || rn.contains("LAB") || rn.contains("PAB"))
+                                                targetDiagrams.add((org.eclipse.sirius.diagram.DDiagram) rep);
+                                        }
+                                    }
+                                    for (org.eclipse.sirius.diagram.DDiagram diag : targetDiagrams) {
+                                        try {
+                                            DiagramServices.createEdge(session, diag.getName(), srcPort, tgtPort, ce,
+                                                    "Component Exchange");
+                                        } catch (Exception ignored) {
                                         }
                                     }
 
@@ -266,7 +278,7 @@ public class InterconnectivityDelegator {
                                             + "' and added to diagrams.";
                                 }
                             });
-                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -347,17 +359,21 @@ public class InterconnectivityDelegator {
                                     // PhysicalLinks on a PhysicalComponent are owned at the component level
                                     srcNode.getOwnedPhysicalLinks().add(link);
 
-                                    // VISUALIZATION: Add the arrow to diagrams
-                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
-                                            .getAllRepresentations(session)) {
+                                    // VISUALIZATION: cache filtered PAB diagram list once
+                                    java.util.List<org.eclipse.sirius.diagram.DDiagram> pabDiagrams =
+                                        new java.util.ArrayList<>();
+                                    for (org.eclipse.sirius.viewpoint.DRepresentation rep :
+                                            org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
+                                                .getAllRepresentations(session)) {
                                         if (rep instanceof org.eclipse.sirius.diagram.DDiagram
-                                                && rep.getName().contains("PAB")) {
-                                            try {
-                                                // FIXED ARGUMENT ORDER: source, target, exchange
-                                                DiagramServices.createEdge(session, rep.getName(), srcPort, tgtPort,
-                                                        link, "Physical Link");
-                                            } catch (Exception ignored) {
-                                            }
+                                                && rep.getName().contains("PAB"))
+                                            pabDiagrams.add((org.eclipse.sirius.diagram.DDiagram) rep);
+                                    }
+                                    for (org.eclipse.sirius.diagram.DDiagram diag : pabDiagrams) {
+                                        try {
+                                            DiagramServices.createEdge(session, diag.getName(), srcPort, tgtPort,
+                                                    link, "Physical Link");
+                                        } catch (Exception ignored) {
                                         }
                                     }
 
@@ -365,7 +381,7 @@ public class InterconnectivityDelegator {
                                             + "' and added to diagrams.";
                                 }
                             });
-                    session.save(new org.eclipse.core.runtime.NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -441,7 +457,7 @@ public class InterconnectivityDelegator {
                                             + "' to ComponentExchange '" + componentExchangeName + "'.";
                                 }
                             });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     e.printStackTrace();

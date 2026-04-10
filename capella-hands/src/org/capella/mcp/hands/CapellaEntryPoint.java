@@ -13,6 +13,107 @@ public class CapellaEntryPoint {
     private final DiagramDelegator diagramDelegator = new DiagramDelegator();
     private final TraceabilityDelegator traceabilityDelegator = new TraceabilityDelegator();
 
+    // ── BATCH MODE ────────────────────────────────────────────────────────────
+    /**
+     * Begins a batch operation. All session.save() and refreshWorkspace() calls
+     * inside delegators are suppressed until endBatch() is called.
+     * MUST be paired with a matching endBatch() call.
+     */
+    public String beginBatch() {
+        ExecutionHelper.beginBatch();
+        return "BATCH_BEGIN: save/refresh deferred until end_batch.";
+    }
+
+    /**
+     * Ends a batch operation: flushes exactly one session.save() + one
+     * refreshWorkspace() accumulated during the batch.
+     * Nested-batch safe: if a merged tool (e.g. createAndAllocatePhysicalFunction)
+     * internally called beginBatch/endBatch, those inner calls do NOT flush early.
+     */
+    public String endBatch() {
+        return ExecutionHelper.endBatch(false);
+    }
+
+    public String endBatch(boolean skipRefresh) {
+        return ExecutionHelper.endBatch(skipRefresh);
+    }
+
+    private static final java.util.Map<String, java.lang.reflect.Method> METHOD_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private java.lang.reflect.Method getCachedMethod(String name, Class<?>[] argTypes) throws Exception {
+        String key = name + java.util.Arrays.toString(argTypes);
+        java.lang.reflect.Method m = METHOD_CACHE.get(key);
+        if (m == null) {
+            m = this.getClass().getMethod(name, argTypes);
+            METHOD_CACHE.put(key, m);
+        }
+        return m;
+    }
+
+    /**
+     * Executes an array of methods mapped dynamically by the MCP Server in one Py4J transmission.
+     */
+    @SuppressWarnings("rawtypes")
+    public String executeBatchCalls(java.util.List methodNames, java.util.List allArgs, boolean skipRefresh) {
+        StringBuilder errorSummary = new StringBuilder();
+        StringBuilder timingSummary = new StringBuilder();
+        int success = 0;
+        int error = 0;
+        boolean batchFailed = false;
+        
+        ExecutionHelper.beginBatch();
+        try {
+            for (int i = 0; i < methodNames.size(); i++) {
+                String methodName = (String) methodNames.get(i);
+                java.util.List rawArgs = (java.util.List) allArgs.get(i);
+                
+                Object[] invokeArgs = new Object[rawArgs.size()];
+                Class<?>[] argTypes = new Class<?>[rawArgs.size()];
+                for (int j = 0; j < rawArgs.size(); j++) {
+                    invokeArgs[j] = rawArgs.get(j) != null ? rawArgs.get(j).toString() : null;
+                    argTypes[j] = String.class;
+                }
+                
+                long start = System.nanoTime();
+                try {
+                    java.lang.reflect.Method m = getCachedMethod(methodName, argTypes);
+                    Object res = m.invoke(this, invokeArgs);
+                    long durationMs = (System.nanoTime() - start) / 1_000_000;
+                    
+                    String resStr = res != null ? res.toString() : "";
+                    if (resStr.startsWith("ERROR") || resStr.startsWith("FATAL")) {
+                        error++;
+                        batchFailed = true;
+                        errorSummary.append("\n[ERROR] ").append(methodName).append(" (").append(durationMs).append("ms): ").append(resStr);
+                    } else {
+                        success++;
+                        timingSummary.append("\n[SUCCESS] ").append(methodName).append(" => ").append(durationMs).append("ms");
+                    }
+                } catch (Exception e) {
+                    long durationMs = (System.nanoTime() - start) / 1_000_000;
+                    error++;
+                    batchFailed = true;
+                    errorSummary.append("\n[FATAL] ").append(methodName).append(" (").append(durationMs).append("ms): ")
+                           .append(e.getCause() != null ? e.getCause().getMessage() : e.getMessage());
+                }
+            }
+            int total = success + error;
+            String status = batchFailed ? "PARTIAL_FAILURE (Soft Transaction Log)" : "SUCCESS (Complete)";
+            return "\nSTATUS: " + status + "\nExecuted: " + total + " / " + methodNames.size() + "\nSucceeded: " + success + "\nFailed: " + error + "\nTiming Logs:" + timingSummary.toString() + "\nErrors:" + errorSummary.toString();
+        } finally {
+            ExecutionHelper.endBatch(skipRefresh);
+        }
+    }
+
+    /**
+     * Emergency: forcibly exits ALL batch levels and flushes save+refresh.
+     * Use only if begin_batch was called but end_batch was never reached
+     * (e.g. after an error mid-workflow).
+     */
+    public String forceEndBatch() {
+        return ExecutionHelper.forceEndBatch();
+    }
+
     public String ping() {
         return "Pong from modular Capella Hands! \ud83c\udfaf";
     }
@@ -130,6 +231,18 @@ public class CapellaEntryPoint {
         return physicalArchitectureDelegator.allocatePhysicalFunction(functionName, componentName);
     }
 
+    /** MERGED TOOL: create + allocate in one round-trip. */
+    public String createAndAllocatePhysicalFunction(String functionName, String componentName) {
+        return physicalArchitectureDelegator.createAndAllocatePhysicalFunction(functionName, componentName);
+    }
+
+    /** WORKFLOW TOOL: create Node PC + deploy Behaviour PC — 2 operations in 1 round-trip. */
+    public String createPaHardwareModule(String diagramName, String nodeName,
+            String behaviourName, String parentNodeName) {
+        return physicalArchitectureDelegator.createPaHardwareModule(
+                diagramName, nodeName, behaviourName, parentNodeName);
+    }
+
     public String listPhysicalFunctions() {
         return physicalArchitectureDelegator.listPhysicalFunctions();
     }
@@ -217,5 +330,17 @@ public class CapellaEntryPoint {
     public String setComponentExchangeKind(String exchangeName, String kindLiteral) {
         return traceabilityDelegator.set_component_exchange_kind(exchangeName, kindLiteral);
     }
-}
 
+    // ── HIGH-LEVEL WORKFLOW TOOLS ──────────────────────────────────────────────
+    /**
+     * Sets up the entire System Analysis layer in a single round-trip.
+     * actors:    CSV of actor names
+     * functions: CSV of "functionName:actorName" pairs
+     * exchanges: CSV of "srcFn>tgtFn:exchangeName" (exchanges are noted for manual follow-up)
+     * diagramName: optional SAB diagram name
+     */
+    public String setupSaLayer(String actors, String functions,
+            String exchanges) {
+        return systemEngineeringDelegator.setupSaLayer(actors, functions, exchanges);
+    }
+}

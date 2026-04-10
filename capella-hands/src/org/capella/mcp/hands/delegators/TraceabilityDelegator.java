@@ -119,7 +119,7 @@ public class TraceabilityDelegator {
                             }
                         }
                     });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     result[0] = "ERROR: " + e.getMessage();
@@ -176,7 +176,7 @@ public class TraceabilityDelegator {
                             }
                         }
                     });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     result[0] = "ERROR: " + e.getMessage();
@@ -246,7 +246,7 @@ public class TraceabilityDelegator {
                             result[0] = "SUCCESS: Set ComponentExchange '" + exchangeName + "' kind to '" + lit.getName() + "'.";
                         }
                     });
-                    session.save(new NullProgressMonitor());
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
                     result[0] = "ERROR: " + e.getMessage();
