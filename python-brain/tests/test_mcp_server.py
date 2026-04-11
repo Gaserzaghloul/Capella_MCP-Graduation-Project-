@@ -239,3 +239,44 @@ async def test_accumulation_mode_transparent_upgrade(mock_capella_hands):
     
     assert "SUCCESS" in res3[0].text
     mock_capella_hands.executeBatchCalls.assert_called_once()
+
+
+# ── PHASE 3: ADVANCED DEPENDENCY VALIDATION ─────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_dependency_valid_order(mock_capella_hands):
+    """
+    Valid PA batch: Node PC first, then Behaviour PC inside it, then deploy,
+    then diagram LAST. Validator must accept this.
+    """
+    mock_capella_hands.executeBatchCalls.return_value = "STATUS: SUCCESS\nExecuted: 4 / 4\nFailed: 0"
+
+    args = {
+        "commands": [
+            {"tool": "create_node_pc",           "args": {"diagram_name": "My PAB", "name": "ECU"}},
+            {"tool": "create_behaviour_node_pc",  "args": {"diagram_name": "My PAB", "parent_node_name": "ECU", "name": "ECU_SW"}},
+            {"tool": "deploy_behavior_pc",        "args": {"behavior_pc_name": "ECU_SW", "node_pc_name": "ECU"}},
+            {"tool": "create_pab_diagram",        "args": {"name": "My PAB"}},
+        ]
+    }
+    result = await call_tool("execute_batch", args)
+    assert "SUCCESS" in result[0].text
+    mock_capella_hands.executeBatchCalls.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_dependency_violation_detected(mock_capella_hands):
+    """
+    Invalid batch: tries to create a Behaviour Node PC inside a Node PC
+    that has NOT been created yet in the same batch.
+    Validator must block this with an ORDERING VIOLATION.
+    """
+    args = {
+        "commands": [
+            # Behaviour PC is first — its parent "ECU" doesn't exist yet!
+            {"tool": "create_behaviour_node_pc",  "args": {"diagram_name": "My PAB", "parent_node_name": "ECU", "name": "ECU_SW"}},
+            {"tool": "create_node_pc",            "args": {"diagram_name": "My PAB", "name": "ECU"}},
+        ]
+    }
+    result = await call_tool("execute_batch", args)
+    assert "ORDERING VIOLATION" in result[0].text

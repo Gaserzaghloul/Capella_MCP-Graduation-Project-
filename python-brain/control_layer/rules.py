@@ -157,13 +157,40 @@ CREATION_TOOLS = frozenset({
     "create_logical_component",
     "create_physical_component", "create_node_pc",
     "create_behaviour_node_pc", "create_physical_function",
+    "create_physical_actor", "create_capability",
 })
 
 ALLOCATION_TOOLS = frozenset({
     "allocate_system_function", "allocate_logical_function",
     "allocate_physical_function", "deploy_behavior_pc",
     "involve_actor_in_capability", "allocate_functional_exchange",
+    "create_functional_exchange", "create_component_exchange",
+    "create_physical_link", "create_and_allocate_physical_function",
 })
+
+# Maps tools to the argument keys that reference OTHER elements
+# which MUST already exist in the model/batch before this tool runs.
+# Diagram tools are intentionally EXCLUDED from this map:
+# The Analyzer guarantees diagrams run at Priority 2 (LAST), so by
+# the time any diagram tool runs, all elements already exist.
+DEPENDENCY_KEY_MAP: Dict[str, List[str]] = {
+    # Allocation tools — both the subject AND the target must exist
+    "allocate_system_function":              ["function_name", "component_name"],
+    "allocate_logical_function":             ["function_name", "component_name"],
+    "allocate_physical_function":            ["function_name", "component_name"],
+    "allocate_functional_exchange":          ["functional_exchange_name", "component_exchange_name"],
+    "involve_actor_in_capability":           ["capability_name", "actor_name"],
+    "deploy_behavior_pc":                    ["behavior_pc_name", "node_pc_name"],
+
+    # Wiring/linkage tools — source and target elements must exist
+    "create_functional_exchange":            ["source_function_name", "target_function_name"],
+    "create_component_exchange":             ["source_component_name", "target_component_name"],
+    "create_physical_link":                  ["source_node_name", "target_node_name"],
+
+    # Hierarchy tools — parent container must exist before child
+    "create_behaviour_node_pc":              ["parent_node_name"],
+    "create_and_allocate_physical_function": ["component_name"],
+}
 
 DIAGRAM_TOOLS = frozenset({
     "create_sab_diagram", "create_lab_diagram",

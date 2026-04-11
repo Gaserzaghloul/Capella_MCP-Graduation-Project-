@@ -3,6 +3,7 @@ from .rules import (
     ExecutionPlan, ExecutionStrategy, ArchitectureLayer,
     TOOL_LAYER_MAP, MULTI_STEP_PATTERNS,
     CREATION_TOOLS, ALLOCATION_TOOLS, REQUIRED_ARGS_MAP,
+    DEPENDENCY_KEY_MAP,
 )
 
 
@@ -122,39 +123,52 @@ class Validator:
 
     def _check_topological_ordering(self, plan: ExecutionPlan) -> None:
         """
-        Enforces Create-before-Allocate strictly within a batch.
-        After the Analyzer's canonical sort this should almost always pass;
-        this check is the safety net that catches leftover violations.
+        Enforces correct ordering within a batch:
+          CREATE (elements) → ALLOCATE/WIRE → DIAGRAMS (always last)
+
+        Uses DEPENDENCY_KEY_MAP to check every tool that references other
+        named elements. Diagram tools are excluded from these checks because
+        the Analyzer guarantees they run at Priority 2 (after ALL elements
+        and allocations are done).
         """
         if plan.type != ExecutionStrategy.BATCH:
             return
 
-        # Forward-pass: collect names declared by creation tools
-        created_names: Set[str] = set()
-        # Collect all names that WILL be created later (forward-look)
-        future_names = {
+        # Collect all element names that will be created in this batch.
+        # Used to distinguish "referencing existing model element" (OK)
+        # from "referencing element created LATER in same batch" (VIOLATION).
+        future_names: Set[str] = {
             op.get("args", {}).get("name")
             for op in plan.operations
             if op.get("tool") in CREATION_TOOLS
+            and op.get("args", {}).get("name")
         }
+
+        created_names: Set[str] = set()
 
         for i, op in enumerate(plan.operations):
             tool = op.get("tool", "")
             args = op.get("args", {})
 
+            # Track elements as they are created step by step
             if tool in CREATION_TOOLS:
                 name = args.get("name")
                 if name:
                     created_names.add(name)
 
-            elif tool in ALLOCATION_TOOLS:
-                # Check both function_name and behavior_pc_name dependency keys
-                for dep_key in ("function_name", "behavior_pc_name", "capability_name"):
-                    dep = args.get(dep_key)
-                    if dep and dep in future_names and dep not in created_names:
-                        raise ValidationError(
-                            f"ORDERING VIOLATION at step {i}: '{tool}' references "
-                            f"'{dep}' which is created LATER in the same batch. "
-                            f"'Create' must precede 'Allocate/Deploy' in every transaction.",
-                            failing_step=i,
-                        )
+            # For every tool in DEPENDENCY_KEY_MAP, verify its dependencies
+            # are already created at this point in the batch.
+            dep_keys = DEPENDENCY_KEY_MAP.get(tool, [])
+            for dep_key in dep_keys:
+                dep = args.get(dep_key)
+                if not dep:
+                    continue  # empty / optional dependency — skip
+                # VIOLATION: the referenced element is scheduled to be
+                # created later in this same batch but doesn't exist yet.
+                if dep in future_names and dep not in created_names:
+                    raise ValidationError(
+                        f"ORDERING VIOLATION at step {i}: Tool '{tool}' references "
+                        f"'{dep}' (arg: '{dep_key}') which is created LATER in the same batch. "
+                        f"Move the creation of '{dep}' before this step.",
+                        failing_step=i,
+                    )
