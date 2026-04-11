@@ -95,6 +95,46 @@ public class CapellaSessionTest {
     }
 
     @Test
+    public void test08_PhysicalArchitectureMerged() {
+        if (isHeadless()) {
+            System.out.println("Skipping test08_PhysicalArchitectureMerged (Headless CI)");
+            return;
+        }
+        // Test createPhysicalFunction + allocate in one go
+        String res = entryPoint.createAndAllocatePhysicalFunction("CI_Merged_PF", "CI_Logical");
+        assertTrue("Merged PF creation failed: " + res, res.contains("SUCCESS"));
+
+        // Test PA hardware module workflow
+        String hwRes = entryPoint.createPaHardwareModule("CI_PAB", "CI_Node", "CI_Logical", "");
+        assertTrue("PA HW module creation failed: " + hwRes, hwRes.contains("SUCCESS"));
+    }
+
+    @Test
+    public void test09_BatchExecution() {
+        if (isHeadless()) {
+            System.out.println("Skipping test09_BatchExecution (Headless CI)");
+            return;
+        }
+        java.util.List<String> methodNames = new java.util.ArrayList<>();
+        java.util.List<java.util.List<String>> allArgs = new java.util.ArrayList<>();
+
+        methodNames.add("createLogicalComponent");
+        java.util.List<String> args1 = new java.util.ArrayList<>();
+        args1.add("Batch_Comp_1");
+        allArgs.add(args1);
+
+        methodNames.add("createLogicalComponent");
+        java.util.List<String> args2 = new java.util.ArrayList<>();
+        args2.add("Batch_Comp_2");
+        allArgs.add(args2);
+
+        String result = entryPoint.executeBatchCalls(methodNames, allArgs, false);
+        System.out.println("Batch Result: " + result);
+        assertTrue("Batch execution failed: " + result, result.contains("SUCCESS"));
+        assertTrue("Batch log should indicate execution count", result.contains("Executed: 2 / 2"));
+    }
+
+    @Test
     public void test10_MockTestbench() {
         String result = entryPoint.mock_testing_python_testbench();
         assertTrue(result.contains("SUCCESS"));
