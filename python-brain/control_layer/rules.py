@@ -189,7 +189,7 @@ DEPENDENCY_KEY_MAP: Dict[str, List[str]] = {
 
     # Hierarchy tools — parent container must exist before child
     "create_behaviour_node_pc":              ["parent_node_name"],
-    "create_and_allocate_physical_function": ["component_name"],
+    "create_and_allocate_physical_function": ["function_name", "component_name"],
 }
 
 DIAGRAM_TOOLS = frozenset({
@@ -230,8 +230,8 @@ REQUIRED_ARGS_MAP: Dict[str, List[str]] = {
     "deploy_behavior_pc":                   ["behavior_pc_name", "node_pc_name"],
     "create_physical_function":             ["name"],
     "allocate_physical_function":           ["function_name", "component_name"],
-    "create_and_allocate_physical_function":["name", "component_name"],
-    "create_pa_hardware_module":            ["diagram_name", "node_name", "behaviour_name"],
+    "create_and_allocate_physical_function":["function_name", "component_name"],
+    "create_pa_hardware_module":            ["diagram_name", "node_name"],
     "setup_sa_layer":                       ["actors", "functions"],
     "execute_batch":                        ["commands"],
     # batch lifecycle — no required args (skip_refresh is optional)

@@ -39,7 +39,7 @@ TOOL_TO_JAVA_METHOD = {
     "allocate_physical_function": ("allocatePhysicalFunction", ["function_name", "component_name"]),
     "create_pab_diagram": ("createPabDiagram", ["name", "target_node_names"]),
     "create_physical_link": ("createPhysicalLink", ["source_node_name", "target_node_name", "name"]),
-    "create_and_allocate_physical_function": ("createAndAllocatePhysicalFunction", ["name", "component_name"]),
+    "create_and_allocate_physical_function": ("createAndAllocatePhysicalFunction", ["function_name", "component_name"]),
     "create_pa_hardware_module": ("createPaHardwareModule", ["diagram_name", "node_name", "behaviour_name", "parent_node_name"]),
     
     # Cross cutting

@@ -38,6 +38,8 @@ def mock_capella_hands():
         mock_hands.transitionEntireLayer.return_value = "SUCCESS: Transitioned 3 elements from System Analysis to Logical Architecture."
         mock_hands.allocateFunctionalExchangeToComponentExchange.return_value = "SUCCESS: Allocated FunctionalExchange 'user target obj' to ComponentExchange 'user input path'."
         mock_hands.deployBehaviorPcToNodePc.return_value = "SUCCESS: Deployed Behavior PC 'ThermostatCtrl_SW' onto Node PC 'ECU Main Board'."
+        mock_hands.createAndAllocatePhysicalFunction.return_value = "SUCCESS: Created Physical Function 'MyFunc' and allocated to 'MyComp'."
+        mock_hands.createPaHardwareModule.return_value = "SUCCESS: Created hardware module 'MyNode' with 'MySW' on 'MyPAB'."
         
         yield mock_hands
 
@@ -198,6 +200,32 @@ async def test_deploy_behavior_pc(mock_capella_hands):
         "ThermostatCtrl_SW", "ECU Main Board"
     )
 
+@pytest.mark.asyncio
+async def test_create_and_allocate_physical_function(mock_capella_hands):
+    """Test the merged tool for creating and allocating a physical function"""
+    args = {
+        "function_name": "MyFunc",
+        "component_name": "MyComp"
+    }
+    result = await call_tool("create_and_allocate_physical_function", args)
+    
+    assert "SUCCESS" in result[0].text
+    mock_capella_hands.createAndAllocatePhysicalFunction.assert_called_once_with("MyFunc", "MyComp")
+
+@pytest.mark.asyncio
+async def test_create_pa_hardware_module(mock_capella_hands):
+    """Test the workflow tool for creating a hardware module"""
+    args = {
+        "diagram_name": "MyPAB",
+        "node_name": "MyNode",
+        "behaviour_name": "MySW",
+        "parent_node_name": "Parent"
+    }
+    result = await call_tool("create_pa_hardware_module", args)
+    
+    assert "SUCCESS" in result[0].text
+    mock_capella_hands.createPaHardwareModule.assert_called_once_with("MyPAB", "MyNode", "MySW", "Parent")
+
 # ── PHASE 2: BATCHING & CONTROL LAYER ACCUMULATION ─────────────────────────
 
 @pytest.mark.asyncio
@@ -279,4 +307,4 @@ async def test_dependency_violation_detected(mock_capella_hands):
         ]
     }
     result = await call_tool("execute_batch", args)
-    assert "ORDERING VIOLATION" in result[0].text
+    assert "ORDERING VIOLATION" in result[0].text

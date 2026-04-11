@@ -555,13 +555,48 @@ async def list_tools() -> list[Tool]:
             }
         ),
 
-        # ── PERFORMANCE: BATCH MODE ─────────────────────────────────────────
         Tool(
-            name="begin_batch",
-            description="[LEGACY / MULTI-STEP ONLY] Start an accumulation batch. Use this ONLY if you need to build a batch across multiple reasoning steps and cannot use execute_batch. The Control Layer will buffer your commands and execute them all at once when end_batch is called.",
+            name="create_and_allocate_physical_function",
+            description="[MERGED TOOL] Create a new Physical Function and allocate it to a Behaviour PC (Physical Component) in a single operation. Reduces round-trips for high-performance modeling.",
             inputSchema={
                 "type": "object",
-                "properties": {}
+                "properties": {
+                    "function_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the new Physical Function to create"
+                    },
+                    "component_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the Physical Component (Behaviour PC) to allocate it to"
+                    }
+                },
+                "required": ["function_name", "component_name"]
+            }
+        ),
+        Tool(
+            name="create_pa_hardware_module",
+            description="[WORKFLOW TOOL] High-level Physical Architecture creation. Creates a Hardware Node (NPC) and deploys an existing Software Behaviour PC (BPC) onto it in a single operation. Best for rapid architecture build-outs.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "diagram_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the PAB diagram to visualize the new module on"
+                    },
+                    "node_name": {
+                        "type": "string",
+                        "description": "[REQUIRED] Name of the new Node PC (Hardware Board) to create"
+                    },
+                    "behaviour_name": {
+                        "type": "string",
+                        "description": "[OPTIONAL] Name of an existing Behaviour PC (Software) to deploy onto the new node"
+                    },
+                    "parent_node_name": {
+                        "type": "string",
+                        "description": "[OPTIONAL] Name of an existing parent Node PC to contain this new node"
+                    }
+                },
+                "required": ["diagram_name", "node_name"]
             }
         ),
         Tool(
