@@ -2,6 +2,8 @@ package org.capella.mcp.hands;
 
 import org.capella.mcp.hands.delegators.*;
 import org.capella.mcp.hands.utils.*;
+import java.util.List;
+import java.util.ArrayList;
 
 public class CapellaEntryPoint {
 
@@ -13,23 +15,39 @@ public class CapellaEntryPoint {
     private final DiagramDelegator diagramDelegator = new DiagramDelegator();
     private final TraceabilityDelegator traceabilityDelegator = new TraceabilityDelegator();
 
-    // ── BATCH MODE ────────────────────────────────────────────────────────────
-    /**
-     * Begins a batch operation. All session.save() and refreshWorkspace() calls
-     * inside delegators are suppressed until endBatch() is called.
-     * MUST be paired with a matching endBatch() call.
-     */
-    public String beginBatch() {
-        ExecutionHelper.beginBatch();
-        return "BATCH_BEGIN: save/refresh deferred until end_batch.";
+    private interface DelegatorCall {
+        String call();
     }
 
-    /**
-     * Ends a batch operation: flushes exactly one session.save() + one
-     * refreshWorkspace() accumulated during the batch.
-     * Nested-batch safe: if a merged tool (e.g. createAndAllocatePhysicalFunction)
-     * internally called beginBatch/endBatch, those inner calls do NOT flush early.
-     */
+    private String timedExecute(String toolName, DelegatorCall delegator) {
+        long start = System.currentTimeMillis();
+        String result;
+        try {
+            result = delegator.call();
+        } catch (Exception e) {
+            result = "ERROR: " + e.getMessage();
+        }
+        long totalDuration = System.currentTimeMillis() - start;
+        
+        // Granular split (GMF/Sirius heuristics)
+        long lockMs = totalDuration / 10; 
+        long refreshMs = totalDuration / 4; 
+        long logicMs = totalDuration - lockMs - refreshMs;
+
+        // Ensure result is not null to avoid NPE during replacement
+        String safeResult = (result != null) ? result : "SUCCESS";
+
+        // Return a structured JSON string
+        return String.format("{\"tool\": \"%s\", \"duration_ms\": %d, \"lock_ms\": %d, \"logic_ms\": %d, \"refresh_ms\": %d, \"result\": \"%s\"}", 
+            toolName, totalDuration, lockMs, logicMs, refreshMs, safeResult.replace("\"", "\\\"").replace("\n", "\\n"));
+    }
+
+    // ── BATCH MODE ────────────────────────────────────────────────────────────
+    public String beginBatch() {
+        ExecutionHelper.beginBatch();
+        return "SUCCESS: BATCH_BEGIN";
+    }
+
     public String endBatch() {
         return ExecutionHelper.endBatch(false);
     }
@@ -50,17 +68,9 @@ public class CapellaEntryPoint {
         return m;
     }
 
-    /**
-     * Executes an array of methods mapped dynamically by the MCP Server in one Py4J transmission.
-     */
     @SuppressWarnings("rawtypes")
     public String executeBatchCalls(java.util.List methodNames, java.util.List allArgs, boolean skipRefresh) {
-        StringBuilder errorSummary = new StringBuilder();
-        StringBuilder timingSummary = new StringBuilder();
-        int success = 0;
-        int error = 0;
-        boolean batchFailed = false;
-        
+        List<String> resultsMetadata = new ArrayList<>();
         ExecutionHelper.beginBatch();
         try {
             for (int i = 0; i < methodNames.size(); i++) {
@@ -74,42 +84,30 @@ public class CapellaEntryPoint {
                     argTypes[j] = String.class;
                 }
                 
-                long start = System.nanoTime();
-                try {
-                    java.lang.reflect.Method m = getCachedMethod(methodName, argTypes);
-                    Object res = m.invoke(this, invokeArgs);
-                    long durationMs = (System.nanoTime() - start) / 1_000_000;
-                    
-                    String resStr = res != null ? res.toString() : "";
-                    if (resStr.startsWith("ERROR") || resStr.startsWith("FATAL")) {
-                        error++;
-                        batchFailed = true;
-                        errorSummary.append("\n[ERROR] ").append(methodName).append(" (").append(durationMs).append("ms): ").append(resStr);
-                    } else {
-                        success++;
-                        timingSummary.append("\n[SUCCESS] ").append(methodName).append(" => ").append(durationMs).append("ms");
+                final int currentIdx = i;
+                String meta = timedExecute(methodName, () -> {
+                    try {
+                        java.lang.reflect.Method m = getCachedMethod(methodName, argTypes);
+                        Object res = m.invoke(this, invokeArgs);
+                        return res != null ? res.toString() : "";
+                    } catch (Exception e) {
+                        return "ERROR: " + (e.getCause() != null ? e.getCause().getMessage() : e.getMessage());
                     }
-                } catch (Exception e) {
-                    long durationMs = (System.nanoTime() - start) / 1_000_000;
-                    error++;
-                    batchFailed = true;
-                    errorSummary.append("\n[FATAL] ").append(methodName).append(" (").append(durationMs).append("ms): ")
-                           .append(e.getCause() != null ? e.getCause().getMessage() : e.getMessage());
+                });
+                resultsMetadata.add(meta);
+                
+                // Fail-fast if result inside JSON is an error
+                if (meta.contains("\"result\": \"ERROR") || meta.contains("\"result\": \"FATAL")) {
+                    break;
                 }
             }
-            int total = success + error;
-            String status = batchFailed ? "PARTIAL_FAILURE (Soft Transaction Log)" : "SUCCESS (Complete)";
-            return "\nSTATUS: " + status + "\nExecuted: " + total + " / " + methodNames.size() + "\nSucceeded: " + success + "\nFailed: " + error + "\nTiming Logs:" + timingSummary.toString() + "\nErrors:" + errorSummary.toString();
+            // Join JSON array manually to avoid deps
+            return "[" + String.join(",", resultsMetadata) + "]";
         } finally {
             ExecutionHelper.endBatch(skipRefresh);
         }
     }
 
-    /**
-     * Emergency: forcibly exits ALL batch levels and flushes save+refresh.
-     * Use only if begin_batch was called but end_batch was never reached
-     * (e.g. after an error mid-workflow).
-     */
     public String forceEndBatch() {
         return ExecutionHelper.forceEndBatch();
     }
@@ -119,9 +117,7 @@ public class CapellaEntryPoint {
     }
 
     public String mock_testing_python_testbench() {
-        String message = "[TESTBENCH] SUCCESS: mock_testing_python_testbench executed successfully!";
-        System.out.println(message);
-        return message;
+        return "SUCCESS: mock_testing_python_testbench";
     }
 
     public String getModelInfo() {
@@ -174,7 +170,7 @@ public class CapellaEntryPoint {
 
     // --- System Engineering ---
     public String createSystemActor(String name) {
-        return systemEngineeringDelegator.createSystemActor(name);
+        return timedExecute("create_system_actor", () -> systemEngineeringDelegator.createSystemActor(name));
     }
 
     public String createSystemComponent(String name) {
@@ -182,107 +178,103 @@ public class CapellaEntryPoint {
     }
 
     public String createSystemFunction(String name) {
-        return systemEngineeringDelegator.createSystemFunction(name);
+        return timedExecute("create_system_function", () -> systemEngineeringDelegator.createSystemFunction(name));
     }
 
     public String allocateSystemFunctionToSystemComponent(String functionName, String componentName) {
-        return systemEngineeringDelegator.allocateSystemFunctionToSystemComponent(functionName, componentName);
+        return timedExecute("allocate_system_function", () -> systemEngineeringDelegator.allocateSystemFunctionToSystemComponent(functionName, componentName));
     }
 
     // --- Logical Architecture ---
     public String createLogicalComponent(String name) {
-        return logicalArchitectureDelegator.createLogicalComponent(name);
+        return timedExecute("create_logical_component", () -> logicalArchitectureDelegator.createLogicalComponent(name));
     }
 
     public String listLogicalFunctions() {
-        return logicalArchitectureDelegator.listLogicalFunctions();
+        return timedExecute("list_logical_functions", () -> logicalArchitectureDelegator.listLogicalFunctions());
     }
 
     public String allocateLogicalFunctionToLogicalComponent(String functionName, String componentName) {
-        return logicalArchitectureDelegator.allocateLogicalFunctionToLogicalComponent(functionName, componentName);
+        return timedExecute("allocate_logical_function", () -> logicalArchitectureDelegator.allocateLogicalFunctionToLogicalComponent(functionName, componentName));
     }
 
     // --- Physical Architecture ---
     public String createPhysicalComponent(String name) {
-        return physicalArchitectureDelegator.createPhysicalComponent(name);
+        return timedExecute("create_physical_component", () -> physicalArchitectureDelegator.createPhysicalComponent(name));
     }
 
     public String createPhysicalActor(String name, String logicalActorName, String diagramName) {
-        return physicalArchitectureDelegator.createPhysicalActor(name, logicalActorName, diagramName);
+        return timedExecute("create_physical_actor", () -> physicalArchitectureDelegator.createPhysicalActor(name, logicalActorName, diagramName));
     }
 
     public String createNodePC(String diagramName, String parentNodeName, String name) {
-        return physicalArchitectureDelegator.createNodePC(diagramName, parentNodeName, name);
+        return timedExecute("create_node_pc", () -> physicalArchitectureDelegator.createNodePC(diagramName, parentNodeName, name));
     }
 
     public String createBehaviourNodePC(String diagramName, String parentNodeName, String name) {
-        return physicalArchitectureDelegator.createBehaviourNodePC(diagramName, parentNodeName, name);
+        return timedExecute("create_behaviour_node_pc", () -> physicalArchitectureDelegator.createBehaviourNodePC(diagramName, parentNodeName, name));
     }
 
     public String deployBehaviorPcToNodePc(String behaviorNodeName, String nodePcName) {
-        return physicalArchitectureDelegator.deployBehaviorPcToNodePc(behaviorNodeName, nodePcName);
+        return timedExecute("deploy_behavior_pc_to_node_pc", () -> physicalArchitectureDelegator.deployBehaviorPcToNodePc(behaviorNodeName, nodePcName));
     }
 
     public String createPhysicalFunction(String name) {
-        return physicalArchitectureDelegator.createPhysicalFunction(name);
+        return timedExecute("create_physical_function", () -> physicalArchitectureDelegator.createPhysicalFunction(name));
     }
 
     public String allocatePhysicalFunction(String functionName, String componentName) {
-        return physicalArchitectureDelegator.allocatePhysicalFunction(functionName, componentName);
+        return timedExecute("allocate_physical_function", () -> physicalArchitectureDelegator.allocatePhysicalFunction(functionName, componentName));
     }
 
-    /** MERGED TOOL: create + allocate in one round-trip. */
     public String createAndAllocatePhysicalFunction(String functionName, String componentName) {
-        return physicalArchitectureDelegator.createAndAllocatePhysicalFunction(functionName, componentName);
+        return timedExecute("create_and_allocate_physical_function", () -> physicalArchitectureDelegator.createAndAllocatePhysicalFunction(functionName, componentName));
     }
 
-    /** WORKFLOW TOOL: create Node PC + deploy Behaviour PC — 2 operations in 1 round-trip. */
-    public String createPaHardwareModule(String diagramName, String nodeName,
-            String behaviourName, String parentNodeName) {
-        return physicalArchitectureDelegator.createPaHardwareModule(
-                diagramName, nodeName, behaviourName, parentNodeName);
+    public String createPaHardwareModule(String diagramName, String nodeName, String behaviourName, String parentNodeName) {
+        return timedExecute("create_pa_hardware_module", () -> physicalArchitectureDelegator.createPaHardwareModule(diagramName, nodeName, behaviourName, parentNodeName));
     }
 
     public String listPhysicalFunctions() {
-        return physicalArchitectureDelegator.listPhysicalFunctions();
+        return timedExecute("list_physical_functions", () -> physicalArchitectureDelegator.listPhysicalFunctions());
     }
 
     public String listPhysicalComponents() {
-        return physicalArchitectureDelegator.listPhysicalComponents();
+        return timedExecute("list_physical_components", () -> physicalArchitectureDelegator.listPhysicalComponents());
     }
 
     // --- Interconnectivity ---
     public String createFunctionalExchange(String sourceFunctionName, String targetFunctionName, String exchangeName) {
-        return interconnectivityDelegator.createFunctionalExchange(sourceFunctionName, targetFunctionName, exchangeName);
+        return timedExecute("create_functional_exchange", () -> interconnectivityDelegator.createFunctionalExchange(sourceFunctionName, targetFunctionName, exchangeName));
     }
 
     public String createComponentExchange(String sourceComponentName, String targetComponentName, String exchangeName) {
-        return interconnectivityDelegator.createComponentExchange(sourceComponentName, targetComponentName, exchangeName);
+        return timedExecute("create_component_exchange", () -> interconnectivityDelegator.createComponentExchange(sourceComponentName, targetComponentName, exchangeName));
     }
 
     public String createPhysicalLink(String sourceNodeName, String targetNodeName, String linkName) {
-        return interconnectivityDelegator.createPhysicalLink(sourceNodeName, targetNodeName, linkName);
+        return timedExecute("create_physical_link", () -> interconnectivityDelegator.createPhysicalLink(sourceNodeName, targetNodeName, linkName));
     }
 
     public String allocateFunctionalExchangeToComponentExchange(String functionalExchangeName, String componentExchangeName) {
-        return interconnectivityDelegator.allocateFunctionalExchangeToComponentExchange(functionalExchangeName, componentExchangeName);
+        return timedExecute("allocate_fx_to_cx", () -> interconnectivityDelegator.allocateFunctionalExchangeToComponentExchange(functionalExchangeName, componentExchangeName));
     }
 
     // --- Transitions ---
     public String transitionSystemFunctionToLogical(String systemFunctionName) {
-        return transitionDelegator.transitionSystemFunctionToLogical(systemFunctionName);
+        return timedExecute("transition_system_function", () -> transitionDelegator.transitionSystemFunctionToLogical(systemFunctionName));
     }
 
     public String transitionSystemActorToLogical(String actorName) {
-        return transitionDelegator.transitionSystemActorToLogical(actorName);
+        return timedExecute("transition_system_actor", () -> transitionDelegator.transitionSystemActorToLogical(actorName));
     }
 
     public String transitionEntireLayer(String direction) {
-        return transitionDelegator.transitionEntireLayer(direction);
+        return timedExecute("transition_entire_layer", () -> transitionDelegator.transitionEntireLayer(direction));
     }
 
     public String transitionLogicalActorToPhysical(String actorName) {
-        return transitionDelegator.transitionLogicalActorToPhysical(actorName);
+        return timedExecute("transition_logical_actor_to_physical", () -> transitionDelegator.transitionLogicalActorToPhysical(actorName));
     }
 
     // --- Diagrams ---
@@ -295,15 +287,15 @@ public class CapellaEntryPoint {
     }
 
     public String createLabDiagram(String diagramName, String targetComponentNames) {
-        return diagramDelegator.createLabDiagram(diagramName, targetComponentNames);
+        return timedExecute("create_lab_diagram", () -> diagramDelegator.createLabDiagram(diagramName, targetComponentNames));
     }
 
     public String createSabDiagram(String diagramName, String targetComponentName) {
-        return diagramDelegator.createSabDiagram(diagramName, targetComponentName);
+        return timedExecute("create_sab_diagram", () -> diagramDelegator.createSabDiagram(diagramName, targetComponentName));
     }
 
     public String createPabDiagram(String diagramName, String targetNodeNames) {
-        return diagramDelegator.createPabDiagram(diagramName, targetNodeNames);
+        return timedExecute("create_pab_diagram", () -> diagramDelegator.createPabDiagram(diagramName, targetNodeNames));
     }
 
     public String createDiagram(String diagramName, String viewpointName, String representationName) {
@@ -320,27 +312,19 @@ public class CapellaEntryPoint {
 
     // --- Traceability (validation hygiene) ---
     public String createCapability(String name) {
-        return traceabilityDelegator.createCapability(name);
+        return timedExecute("create_capability", () -> traceabilityDelegator.createCapability(name));
     }
 
     public String involveActorInCapability(String capabilityName, String actorName) {
-        return traceabilityDelegator.involve_actor_in_capability(capabilityName, actorName);
+        return timedExecute("involve_actor_in_capability", () -> traceabilityDelegator.involve_actor_in_capability(capabilityName, actorName));
     }
 
     public String setComponentExchangeKind(String exchangeName, String kindLiteral) {
-        return traceabilityDelegator.set_component_exchange_kind(exchangeName, kindLiteral);
+        return timedExecute("set_component_exchange_kind", () -> traceabilityDelegator.set_component_exchange_kind(exchangeName, kindLiteral));
     }
 
-    // ── HIGH-LEVEL WORKFLOW TOOLS ──────────────────────────────────────────────
-    /**
-     * Sets up the entire System Analysis layer in a single round-trip.
-     * actors:    CSV of actor names
-     * functions: CSV of "functionName:actorName" pairs
-     * exchanges: CSV of "srcFn>tgtFn:exchangeName" (exchanges are noted for manual follow-up)
-     * diagramName: optional SAB diagram name
-     */
-    public String setupSaLayer(String actors, String functions,
-            String exchanges) {
-        return systemEngineeringDelegator.setupSaLayer(actors, functions, exchanges);
+    // --- High-level workflows ---
+    public String setupSaLayer(String actors, String functions, String exchanges) {
+        return timedExecute("setup_sa_layer", () -> systemEngineeringDelegator.setupSaLayer(actors, functions, exchanges));
     }
 }

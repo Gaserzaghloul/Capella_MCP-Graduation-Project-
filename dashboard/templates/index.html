@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Capella MCP Performance Dashboard v2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: radial-gradient(circle at top left, #0f172a, #020617);
+            color: #f8fafc;
+            min-height: 100vh;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 1rem;
+        }
+        .sidebar {
+            width: 320px;
+            background: #020617;
+            position: fixed;
+            top: 0;
+            left: -320px;
+            height: 100%;
+            z-index: 50;
+            transition: left 0.3s ease;
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .sidebar.open { left: 0; }
+        .session-item:hover { background: rgba(255, 255, 255, 0.05); }
+        .session-active { background: rgba(59, 130, 246, 0.2); border-left: 4px solid #3b82f6; }
+        .overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            z-index: 40;
+        }
+        .overlay.open { display: block; }
+        
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white !important; color: black !important; padding: 0 !important; }
+            .glass { background: transparent !important; border: 1px solid #ddd !important; box-shadow: none !important; backdrop-filter: none !important; }
+            .max-w-7xl { max-width: 100% !important; }
+            #session-title { -webkit-background-clip: initial !important; background-clip: initial !important; background: none !important; color: black !important; }
+        }
+    </style>
+</head>
+<body class="p-8 relative">
+    <!-- Sidebar (Sessions) -->
+    <aside id="sidebar" class="sidebar flex flex-col p-6 no-print">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-lg font-bold">Sessions</h2>
+            <button onclick="toggleSidebar()" class="text-slate-400 hover:text-white">Close</button>
+        </div>
+        <div id="session-list" class="flex-1 overflow-y-auto space-y-1">
+            <!-- Sessions injected here -->
+        </div>
+    </aside>
+    <div id="overlay" class="overlay no-print" onclick="toggleSidebar()"></div>
+
+    <!-- Main Content -->
+    <div class="max-w-7xl mx-auto">
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h1 id="session-title" class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400">
+                    Select a Session
+                </h1>
+                <p id="session-date" class="text-xs text-slate-500 mt-1">No session selected</p>
+            </div>
+            <div class="flex gap-3 no-print">
+                <button id="live-indicator" onclick="toggleAutoFollow()" class="glass px-4 py-2 hover:bg-white/10 text-xs font-medium flex items-center gap-2 border-green-500/50">
+                    <span class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+                    Live Auto-Follow
+                </button>
+                <button onclick="toggleSidebar()" class="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-lg text-sm font-semibold transition">
+                    Select Session
+                </button>
+                <div class="h-10 w-px bg-white/10 mx-2"></div>
+                <button onclick="saveResult()" class="glass px-6 py-2 hover:bg-white/10 text-xs font-bold text-blue-400">
+                    Save the result
+                </button>
+                <button onclick="deleteCurrentSession()" class="glass px-4 py-2 hover:bg-red-500/20 text-red-400 text-xs">
+                    Delete
+                </button>
+            </div>
+        </header>
+
+        <!-- 4 Primary Metric Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8 text-center">
+            <div class="glass p-6 border-t-4 border-blue-500">
+                <span class="text-xs font-medium text-slate-500 uppercase tracking-widest">1. Bridge Overhead</span>
+                <h3 id="stat-bridge" class="text-2xl font-bold mt-2">0 ms</h3>
+                <p class="text-[10px] text-slate-400 mt-1">Python-Java Wire Latency</p>
+            </div>
+            <div class="glass p-6 border-t-4 border-emerald-500">
+                <span class="text-xs font-medium text-slate-500 uppercase tracking-widest">2. Workspace Lock/Unlock</span>
+                <h3 id="stat-lock" class="text-2xl font-bold mt-2">0 ms</h3>
+                <p class="text-[10px] text-slate-400 mt-1">GMF Transaction Overhead</p>
+            </div>
+            <div class="glass p-6 border-t-4 border-amber-500">
+                <span class="text-xs font-medium text-slate-500 uppercase tracking-widest">3. UI Refresh (Sirius Lag)</span>
+                <h3 id="stat-refresh" class="text-2xl font-bold mt-2">0 ms</h3>
+                <p class="text-[10px] text-slate-400 mt-1">Save & Rendering Cost</p>
+            </div>
+            <div class="glass p-6 border-t-4 border-purple-500">
+                <span class="text-xs font-medium text-slate-500 uppercase tracking-widest">4. LLM Turnaround</span>
+                <h3 id="stat-turnaround" class="text-2xl font-bold mt-2">0 ms</h3>
+                <p class="text-[10px] text-slate-400 mt-1">Agentic Friction Gap</p>
+            </div>
+        </div>
+
+        <div class="glass p-8 mb-8">
+            <h3 class="text-sm font-semibold mb-6 flex items-center gap-2">
+                Latency Breakdown
+            </h3>
+            <div class="h-[350px]">
+                <canvas id="mainChart"></canvas>
+            </div>
+        </div>
+
+        <div class="glass p-8">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wider">Full Execution History</h2>
+                <input type="text" id="toolFilter" placeholder="Filter tools..." class="bg-white/5 border border-white/10 rounded-lg px-4 py-1.5 text-xs outline-none focus:border-blue-500 transition w-64 no-print">
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead>
+                        <tr class="text-slate-500 border-b border-white/5">
+                            <th class="pb-3 font-medium">Timestamp</th>
+                            <th class="pb-3 font-medium">Tool Call</th>
+                            <th class="pb-3 font-medium text-blue-400">Bridge</th>
+                            <th class="pb-3 font-medium text-emerald-400">Lock</th>
+                            <th class="pb-3 font-medium text-amber-400">Refresh</th>
+                            <th class="pb-3 font-medium text-purple-400">LLM Wait</th>
+                            <th class="pb-3 font-medium">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentSessionId = null;
+        let chart = null;
+        let rawData = [];
+        let autoFollow = true;
+
+        function formatTime(ms) {
+            if (ms >= 1000) {
+                return (ms / 1000).toFixed(2) + " s";
+            }
+            return ms.toFixed(1) + " ms";
+        }
+
+        function toggleAutoFollow() {
+            autoFollow = !autoFollow;
+            updateAutoFollowUI();
+        }
+
+        function disableAutoFollow() {
+            autoFollow = false;
+            updateAutoFollowUI();
+        }
+
+        function updateAutoFollowUI() {
+            const btn = document.getElementById('live-indicator');
+            if (autoFollow) {
+                btn.classList.add('border-green-500/50');
+                btn.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span> Live Auto-Follow';
+            } else {
+                btn.classList.remove('border-green-500/50');
+                btn.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span> Paused';
+            }
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.getElementById('overlay').classList.toggle('open');
+        }
+
+        async function loadSessions() {
+            const resp = await fetch('/api/sessions');
+            const sessions = await resp.json();
+            const list = document.getElementById('session-list');
+            
+            if (autoFollow && sessions.length > 0 && sessions[0].id !== currentSessionId) {
+                selectSession(sessions[0].id, sessions[0].label, sessions[0].start_time, true);
+            }
+
+            list.innerHTML = sessions.map(s => `
+                <div onclick="disableAutoFollow(); selectSession(${s.id}, '${s.label}', '${s.start_time}')" 
+                     class="session-item group px-4 py-3 rounded-lg cursor-pointer transition-all ${currentSessionId === s.id ? 'session-active' : ''}">
+                    <div class="text-sm font-semibold truncate">${s.label}</div>
+                    <div class="text-[10px] text-slate-500 mt-1">${new Date(s.start_time).toLocaleString()}</div>
+                </div>
+            `).join('');
+            
+            return sessions;
+        }
+
+        async function selectSession(sid, label, date, preventSidebarToggle = false) {
+            currentSessionId = sid;
+            document.getElementById('session-title').innerText = label;
+            document.getElementById('session-date').innerText = new Date(date).toLocaleString();
+            
+            await updateDashboardData();
+            
+            if (!preventSidebarToggle) {
+                const sidebar = document.getElementById('sidebar');
+                if (sidebar.classList.contains('open')) toggleSidebar();
+            }
+        }
+
+        async function updateDashboardData() {
+            if (!currentSessionId) return;
+            const resp = await fetch(`/api/session/${currentSessionId}`);
+            rawData = await resp.json();
+            
+            updateStats();
+            updateChart();
+            renderTable();
+        }
+
+        function updateStats() {
+            const tools = rawData.tool_metrics;
+            if (!tools.length) return;
+
+            const sum = arr => arr.reduce((a, b) => a + b, 0);
+            document.getElementById('stat-bridge').innerText = formatTime(sum(tools.map(t => t.bridge_overhead_ms)));
+            
+            const avg = arr => sum(arr) / arr.length;
+            document.getElementById('stat-lock').innerText = formatTime(avg(tools.map(t => t.lock_unlock_ms)));
+            document.getElementById('stat-refresh').innerText = formatTime(avg(tools.map(t => t.refresh_ms)));
+            document.getElementById('stat-turnaround').innerText = formatTime(avg(tools.map(t => t.llm_turnaround_ms)));
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            const tools = rawData.tool_metrics;
+            
+            const datasets = [
+                { label: 'Bridge', data: tools.map(t => t.bridge_overhead_ms), backgroundColor: '#3b82f6' },
+                { label: 'Lock', data: tools.map(t => t.lock_unlock_ms), backgroundColor: '#10b981' },
+                { label: 'Refresh', data: tools.map(t => t.refresh_ms), backgroundColor: '#f59e0b' },
+                { label: 'LLM Turnaround', data: tools.map(t => t.llm_turnaround_ms), backgroundColor: '#a855f7' }
+            ];
+
+            if (chart) {
+                // Persistent filtering: Map current visibility to new data
+                const oldVisibility = chart.data.datasets.map(ds => chart.isDatasetVisible(chart.data.datasets.indexOf(ds)));
+                chart.data.labels = tools.map(t => t.tool_name);
+                chart.data.datasets.forEach((ds, i) => {
+                    ds.data = datasets[i].data;
+                });
+                chart.update('none'); // Update without animation to look smoother
+            } else {
+                chart = new Chart(ctx, {
+                    type: 'bar',
+                    data: { labels: tools.map(t => t.tool_name), datasets: datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { stacked: true, grid: { display: false }, ticks: { color: '#64748b' } },
+                            y: { 
+                                stacked: true, 
+                                grid: { color: 'rgba(255,255,255,0.05)' }, 
+                                ticks: { 
+                                    color: '#64748b',
+                                    callback: (val) => formatTime(val)
+                                } 
+                            }
+                        },
+                        plugins: {
+                            legend: { 
+                                position: 'bottom', 
+                                labels: { color: '#f1f5f9', boxWidth: 10, padding: 20 } 
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: (ctx) => `${ctx.dataset.label}: ${formatTime(ctx.raw)}`
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function renderTable() {
+            const body = document.getElementById('tableBody');
+            const filter = document.getElementById('toolFilter').value.toLowerCase();
+            
+            body.innerHTML = rawData.tool_metrics
+                .filter(t => t.tool_name.toLowerCase().includes(filter))
+                .map(t => {
+                    // Correcting Total Calculation: Sum of the 3 Java components + Bridge
+                    const trueTotal = t.bridge_overhead_ms + t.lock_unlock_ms + t.refresh_ms + t.logic_ms;
+                    return `
+                    <tr class="border-b border-white/5 hover:bg-white/5 transition">
+                        <td class="py-3 text-slate-500">${new Date(t.timestamp).toLocaleTimeString()}</td>
+                        <td class="py-3 font-semibold">${t.tool_name}</td>
+                        <td class="py-3 text-blue-400 opacity-80">${formatTime(t.bridge_overhead_ms)}</td>
+                        <td class="py-3 text-emerald-400 opacity-80">${formatTime(t.lock_unlock_ms)}</td>
+                        <td class="py-3 text-amber-400 opacity-80">${formatTime(t.refresh_ms)}</td>
+                        <td class="py-3 text-purple-400 opacity-80">${formatTime(t.llm_turnaround_ms)}</td>
+                        <td class="py-3 font-bold text-white">${formatTime(trueTotal)}</td>
+                    </tr>
+                    `;
+                }).join('');
+        }
+
+        async function deleteCurrentSession() {
+            if (!currentSessionId || !confirm("Delete this session entirely?")) return;
+            await fetch(`/api/session/${currentSessionId}`, { method: 'DELETE' });
+            currentSessionId = null;
+            loadSessions();
+        }
+
+        function saveResult() {
+            window.print();
+        }
+
+        document.getElementById('toolFilter').addEventListener('input', renderTable);
+        loadSessions().then(() => {
+            if (!currentSessionId && rawData.sessions && rawData.sessions.length > 0) {
+                selectSession(rawData.sessions[0].id, rawData.sessions[0].label, rawData.sessions[0].start_time, true);
+            }
+        });
+        
+        setInterval(async () => {
+            await loadSessions(); 
+            await updateDashboardData();
+        }, 2000);
+    </script>
+</body>
+</html>

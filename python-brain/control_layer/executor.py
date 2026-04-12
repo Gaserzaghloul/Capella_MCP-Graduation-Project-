@@ -27,6 +27,19 @@ class Executor:
     def __init__(self, hands_gateway):
         self.hands = hands_gateway
 
+    @staticmethod
+    def _extract_arg(args: Dict[str, Any], key: str) -> Any:
+        """
+        Type-safe argument extractor.
+        - Boolean params (skip_refresh) default to False, not "".
+        - All other params default to "" (safe for Java String).
+        """
+        _BOOLEAN_KEYS = {"skip_refresh"}
+        val = args.get(key)
+        if val is None:
+            return False if key in _BOOLEAN_KEYS else ""
+        return val
+
     async def execute(self, plan: ExecutionPlan) -> str:
         if plan.type == ExecutionStrategy.ATOMIC:
             return self._execute_atomic(plan.selected_tool, plan.operations[0].get("args", {}))
@@ -46,37 +59,30 @@ class Executor:
         java_method_name, arg_keys = TOOL_TO_JAVA_METHOD[tool]
         method   = getattr(self.hands, java_method_name)
         pos_args = [self._extract_arg(args, k) for k in arg_keys]
-        result   = str(method(*pos_args))
-        # Atomic failure propagation
-        if result.startswith("ERROR"):
-            raise RuntimeError(result)
-        return result
-
-    @staticmethod
-    def _extract_arg(args: Dict[str, Any], key: str) -> Any:
-        """
-        Type-safe argument extractor.
-        - Boolean params (skip_refresh) default to False, not "".
-        - All other params default to "" (safe for Java String).
-        """
-        _BOOLEAN_KEYS = {"skip_refresh"}
-        val = args.get(key)
-        if val is None:
-            return False if key in _BOOLEAN_KEYS else ""
-        return val
-
+        
+        raw_result = str(method(*pos_args))
+        
+        # Performance Instrumentation check
+        if raw_result.startswith("{") and "\"result\":" in raw_result:
+            import json
+            try:
+                data = json.loads(raw_result)
+                inner_res = data.get("result", "")
+                if inner_res.startswith("ERROR") or inner_res.startswith("FATAL"):
+                    raise RuntimeError(inner_res)
+                return raw_result # Success: return original JSON for tracker
+            except json.JSONDecodeError:
+                pass
+        
+        # Fallback for plain text tools
+        if raw_result.startswith("ERROR") or raw_result.startswith("FATAL"):
+            raise RuntimeError(raw_result)
+        return raw_result
 
     # ── BATCH (FAIL-FAST) ─────────────────────────────────────────────────────
 
     def _execute_batch(self, operations: List[Dict[str, Any]], skip_refresh: bool) -> str:
-        """
-        Sends the normalized operation list to executeBatchCalls.
-        The Java side already has fail-fast semantics in its soft transaction log.
-        Python side additionally inspects the returned log for partial failures
-        and marks the entire transaction as FAILED if any step reports ERROR.
-        """
         from .executor_mapper import TOOL_TO_JAVA_METHOD
-
         method_names: List[str] = []
         method_args:  List[List] = []
 
@@ -89,14 +95,11 @@ class Executor:
             method_names.append(java_method)
             method_args.append([self._extract_arg(tool_args, k) for k in arg_keys])
 
-        # Convert Python lists to java.util.ArrayList for Py4J
         from py4j.java_collections import ListConverter
         gw_client = self.hands._gateway_client
         converter = ListConverter()
         
         java_method_names = converter.convert(method_names, gw_client)
-        
-        # Convert nested lists (List of Lists)
         java_method_args = converter.convert(
             [converter.convert(args_list, gw_client) for args_list in method_args],
             gw_client
@@ -104,8 +107,24 @@ class Executor:
 
         raw_result = str(self.hands.executeBatchCalls(java_method_names, java_method_args, skip_refresh))
 
-        # ── FAILURE POLICY: inspect soft transaction log ──────────────────────
-        # Java returns a multi-line log; any line starting with "  ERROR" marks failure.
+        # Failure check (JSON aware)
+        if raw_result.startswith("["):
+            import json
+            try:
+                batch_data = json.loads(raw_result)
+                for i, step in enumerate(batch_data):
+                    inner_res = step.get("result", "")
+                    if inner_res.startswith("ERROR") or inner_res.startswith("FATAL"):
+                        return (
+                            f"TRANSACTION FAILED at step {i} ({method_names[i]}): "
+                            f"Execution stopped. No further operations were applied.\n"
+                            f"Detail: {inner_res}"
+                        )
+                return raw_result # Success: Return JSON list for tracker
+            except json.JSONDecodeError:
+                pass
+
+        # Fallback for old multi-line log format
         failing_step = self._detect_failure(raw_result, method_names)
         if failing_step >= 0:
             op_name = method_names[failing_step] if failing_step < len(method_names) else "unknown"
