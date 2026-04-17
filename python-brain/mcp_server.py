@@ -15,7 +15,23 @@ import time
 
 # Add dashboard directory to path to import tracker
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "dashboard")))
-from performance_tracker import tracker
+
+try:
+    from performance_tracker import tracker
+except ImportError:
+    # Optional dashboard not deployed alongside python-brain, use dummy tracker
+    class DummyTracker:
+        def transaction(self, *args, **kwargs):
+            import contextlib
+            @contextlib.contextmanager
+            def _dummy_ctx():
+                yield
+            return _dummy_ctx()
+        def __getattr__(self, name):
+            def _dummy(*args, **kwargs):
+                pass
+            return _dummy
+    tracker = DummyTracker()
 
 # Force UTF-8 output encoding on Windows (PowerShell defaults to cp1252/cp1256
 # which cannot encode emoji characters returned by Capella Java methods).
