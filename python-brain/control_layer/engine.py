@@ -1,3 +1,4 @@
+import sys
 from typing import Dict, Any, List
 from .analyzer import Analyzer
 from .planner import Planner
@@ -74,7 +75,7 @@ class ControlLayerEngine:
         # Buffer the op; DO NOT execute yet.
         if self._accumulating:
             self._op_buffer.append({"tool": tool_name, "args": arguments})
-            print(f"[CONTROL LAYER] 📦 Buffered ({len(self._op_buffer)}): '{tool_name}'")
+            print(f"[CONTROL LAYER] 📦 Buffered ({len(self._op_buffer)}): '{tool_name}'", file=sys.stderr)
             return (f"BUFFERED [step {len(self._op_buffer)}]: "
                     f"'{tool_name}' queued. Call end_batch to execute all buffered ops.")
 
@@ -90,7 +91,7 @@ class ControlLayerEngine:
         self._accumulating = True
         self._op_buffer = []
         print("[CONTROL LAYER] 📦 Accumulation mode STARTED — "
-              "ops will be buffered and executed atomically on end_batch.")
+              "ops will be buffered and executed atomically on end_batch.", file=sys.stderr)
         return ("BATCH_STARTED: Accumulation mode active. "
                 "All subsequent tool calls will be buffered until end_batch is called. "
                 "They will then be sent as a single optimised execute_batch transaction.")
@@ -107,7 +108,7 @@ class ControlLayerEngine:
             return "BATCH_COMPLETED: Batch ended but no operations were buffered."
 
         print(f"[CONTROL LAYER] 🚀 Flushing {len(ops)} buffered ops "
-              f"as a single validated execute_batch call (skip_refresh={skip_refresh})")
+              f"as a single validated execute_batch call (skip_refresh={skip_refresh})", file=sys.stderr)
 
         # Route through the full validated BATCH pipeline —
         # identical to what happens when the LLM calls execute_batch directly.
@@ -126,7 +127,7 @@ class ControlLayerEngine:
         discarded = len(self._op_buffer)
         self._accumulating = False
         self._op_buffer.clear()
-        print("[CONTROL LAYER] ⚠️  force_end_batch: accumulation state cleared.")
+        print("[CONTROL LAYER] ⚠️  force_end_batch: accumulation state cleared.", file=sys.stderr)
         try:
             result = str(self.executor.hands.forceEndBatch())
             return (f"FORCE_BATCH_CLEARED: {discarded} buffered op(s) discarded (not executed). "

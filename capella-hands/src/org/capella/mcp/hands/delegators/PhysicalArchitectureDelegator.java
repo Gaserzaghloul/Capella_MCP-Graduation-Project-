@@ -37,10 +37,7 @@ public class PhysicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Physical Component") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Physical Component", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -64,8 +61,7 @@ public class PhysicalArchitectureDelegator {
 
                                         result[0] = "SUCCESS: Created Physical Component and Part '" + name + "'.";
                                     }
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -89,10 +85,7 @@ public class PhysicalArchitectureDelegator {
             ExecutionHelper.runSafe(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session.getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Physical Actor") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Physical Actor", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -141,8 +134,7 @@ public class PhysicalArchitectureDelegator {
                                             + ((diagramName != null && !diagramName.trim().isEmpty())
                                                     ? " and added to PAB '" + diagramName + "'" : "")
                                             + ".";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -167,10 +159,7 @@ public class PhysicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack()
-                            .execute(new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Node PC") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Node PC", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -211,8 +200,7 @@ public class PhysicalArchitectureDelegator {
 
                                         DiagramServices.createContainer(session, diagramName, part, "PAB_PC");
                                     }
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -237,10 +225,7 @@ public class PhysicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Behavior Node PC") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Behavior Node PC", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -284,8 +269,7 @@ public class PhysicalArchitectureDelegator {
                                                 + parentNodeName
                                                 + "' and added to diagram '" + diagramName + "'.";
                                     }
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -310,10 +294,7 @@ public class PhysicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Deploy Behavior PC") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Deploy Behavior PC", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -379,8 +360,7 @@ public class PhysicalArchitectureDelegator {
 
                                     result[0] = "SUCCESS: Deployed Behavior PC '" + behaviorPcName + "' onto Node PC '"
                                             + nodePcName + "'.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -405,10 +385,7 @@ public class PhysicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Physical Function") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Physical Function", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -425,8 +402,7 @@ public class PhysicalArchitectureDelegator {
                                     } else {
                                         result[0] = "ERROR: Physical Architecture not found.";
                                     }
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -451,10 +427,7 @@ public class PhysicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Allocate Physical Function") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Allocate Physical Function", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -486,8 +459,7 @@ public class PhysicalArchitectureDelegator {
 
                                     result[0] = "SUCCESS: Allocated Physical Function '" + functionName
                                             + "' to Physical Component '" + componentName + "'.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {

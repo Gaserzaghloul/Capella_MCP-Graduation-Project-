@@ -51,9 +51,10 @@ class Planner:
 
     def _log_plan(self, plan: ExecutionPlan):
         """Prints the ExecutionPlan for transparency and debugging."""
-        print(f"\n[CONTROL LAYER] 🚀 Plan Selected:")
-        print(f"   Strategy: {plan.type.value}")
-        print(f"   Layer:    {plan.layer.value}")
-        print(f"   Tool:     {plan.selected_tool}")
-        print(f"   Ops Count: {len(plan.operations)}")
-        print("-" * 30)
+        import sys
+        print(f"\n[CONTROL LAYER] 🚀 Plan Selected:", file=sys.stderr)
+        print(f"   Strategy: {plan.type.value}", file=sys.stderr)
+        print(f"   Layer:    {plan.layer.value}", file=sys.stderr)
+        print(f"   Tool:     {plan.selected_tool}", file=sys.stderr)
+        print(f"   Ops Count: {len(plan.operations)}", file=sys.stderr)
+        print("-" * 30, file=sys.stderr)

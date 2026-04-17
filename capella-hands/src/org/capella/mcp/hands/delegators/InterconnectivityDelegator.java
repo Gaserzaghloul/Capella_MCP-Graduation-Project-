@@ -49,10 +49,7 @@ public class InterconnectivityDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Functional Exchange") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Functional Exchange", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
 
@@ -137,8 +134,7 @@ public class InterconnectivityDelegator {
 
                                     result[0] = "SUCCESS: Created FunctionalExchange '" + exchangeName
                                             + "' and added to diagrams.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -164,10 +160,7 @@ public class InterconnectivityDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Component Exchange") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Component Exchange", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
 
@@ -276,8 +269,7 @@ public class InterconnectivityDelegator {
 
                                     result[0] = "SUCCESS: Created ComponentExchange '" + exchangeName
                                             + "' and added to diagrams.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -311,10 +303,7 @@ public class InterconnectivityDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Physical Link") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Physical Link", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper
@@ -379,8 +368,7 @@ public class InterconnectivityDelegator {
 
                                     result[0] = "SUCCESS: Created PhysicalLink '" + linkName
                                             + "' and added to diagrams.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new org.eclipse.core.runtime.NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -406,10 +394,7 @@ public class InterconnectivityDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Allocate FE to CE") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Allocate FE to CE", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
 
@@ -455,8 +440,7 @@ public class InterconnectivityDelegator {
 
                                     result[0] = "SUCCESS: Allocated FunctionalExchange '" + functionalExchangeName
                                             + "' to ComponentExchange '" + componentExchangeName + "'.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {

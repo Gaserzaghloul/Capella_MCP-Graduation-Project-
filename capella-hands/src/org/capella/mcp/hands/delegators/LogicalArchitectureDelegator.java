@@ -17,10 +17,7 @@ public class LogicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Logical Component") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Logical Component", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
@@ -62,8 +59,7 @@ public class LogicalArchitectureDelegator {
                                                 + "' inside '"
                                                 + mainLC.getName() + "'.";
                                     }
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -123,10 +119,7 @@ public class LogicalArchitectureDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Allocate Logical Function") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Allocate Logical Function", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper
@@ -159,8 +152,7 @@ public class LogicalArchitectureDelegator {
                                     lc.getOwnedFunctionalAllocation().add(alloc);
                                     result[0] = "SUCCESS: Allocated Logical Function '" + functionName
                                             + "' to Logical Component '" + componentName + "'.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                 } catch (Exception e) {
                     e.printStackTrace();

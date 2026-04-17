@@ -20,6 +20,9 @@ public class CapellaEntryPoint {
     }
 
     private String timedExecute(String toolName, DelegatorCall delegator) {
+        // Reset accumulators before each tool call
+        MetricsAccumulator.reset();
+
         long start = System.currentTimeMillis();
         String result;
         try {
@@ -29,10 +32,10 @@ public class CapellaEntryPoint {
         }
         long totalDuration = System.currentTimeMillis() - start;
         
-        // Granular split (GMF/Sirius heuristics)
-        long lockMs = totalDuration / 10; 
-        long refreshMs = totalDuration / 4; 
-        long logicMs = totalDuration - lockMs - refreshMs;
+        // Read REAL measurements from the accumulator (nanoTime-based)
+        long lockMs  = Math.round(MetricsAccumulator.getLockMs());
+        long refreshMs = Math.round(MetricsAccumulator.getRefreshMs());
+        long logicMs = Math.round(MetricsAccumulator.getLogicMs());
 
         // Ensure result is not null to avoid NPE during replacement
         String safeResult = (result != null) ? result : "SUCCESS";
@@ -132,40 +135,47 @@ public class CapellaEntryPoint {
     }
 
     public String openSession(String projectName) {
-        try {
-            SessionHelper.openSession(projectName);
-            return "SUCCESS: Session opened for " + projectName;
-        } catch (Exception e) {
-            return "ERROR: " + e.getMessage();
-        }
+        return timedExecute("open_session", () -> {
+            try {
+                SessionHelper.openSession(projectName);
+                return "SUCCESS: Session opened for " + projectName;
+            } catch (Exception e) {
+                return "ERROR: " + e.getMessage();
+            }
+        });
     }
 
     public String closeSession(String projectName) {
-        try {
-            SessionHelper.closeSession(projectName);
-            return "SUCCESS: Session closed for " + projectName;
-        } catch (Exception e) {
-            return "ERROR: " + e.getMessage();
-        }
+        return timedExecute("close_session", () -> {
+            try {
+                SessionHelper.closeSession(projectName);
+                return "SUCCESS: Session closed for " + projectName;
+            } catch (Exception e) {
+                return "ERROR: " + e.getMessage();
+            }
+        });
     }
 
     public String createCapellaProject(String projectName) {
-        final String[] result = new String[1];
-        ExecutionHelper.runSafe(() -> {
-            try {
-                org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper helper = new org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper(
-                        true, true);
-                helper.createFullProject(projectName, null, java.util.Collections.emptyList(),
-                        org.eclipse.sirius.ui.business.api.viewpoint.ViewpointSelection.getViewpoints("capella"),
-                        new org.eclipse.core.runtime.NullProgressMonitor());
-                SessionHelper.setActiveProjectName(projectName);
-                result[0] = "SUCCESS: Project '" + projectName + "' created.";
-                ExecutionHelper.refreshWorkspace();
-            } catch (Exception e) {
-                result[0] = "ERROR: " + e.getMessage();
-            }
+        return timedExecute("create_project", () -> {
+            final String[] result = new String[1];
+            ExecutionHelper.runSafe(() -> {
+                try {
+                    org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper helper = new org.polarsys.capella.core.platform.sirius.ui.project.operations.ProjectSessionCreationHelper(
+                            true, true);
+                    helper.createFullProject(projectName, null, java.util.Collections.emptyList(),
+                            org.eclipse.sirius.ui.business.api.viewpoint.ViewpointSelection.getViewpoints("capella"),
+                            new org.eclipse.core.runtime.NullProgressMonitor());
+                    SessionHelper.setActiveProjectName(projectName);
+                    result[0] = "SUCCESS: Project '" + projectName + "' created.";
+                    // NOTE: refreshWorkspace() removed — open_session triggers its own refresh,
+                    // and createFullProject already writes files to disk synchronously.
+                } catch (Exception e) {
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
         });
-        return result[0];
     }
 
     // --- System Engineering ---
@@ -279,11 +289,11 @@ public class CapellaEntryPoint {
 
     // --- Diagrams ---
     public String refreshOpenDiagrams() {
-        return diagramDelegator.refreshOpenDiagrams();
+        return timedExecute("refresh_diagrams", () -> diagramDelegator.refreshOpenDiagrams());
     }
 
     public String createLogicalArchitectureBlank(String diagramName) {
-        return diagramDelegator.createLogicalArchitectureBlank(diagramName);
+        return timedExecute("create_lab_blank", () -> diagramDelegator.createLogicalArchitectureBlank(diagramName));
     }
 
     public String createLabDiagram(String diagramName, String targetComponentNames) {
@@ -299,15 +309,15 @@ public class CapellaEntryPoint {
     }
 
     public String createDiagram(String diagramName, String viewpointName, String representationName) {
-        return diagramDelegator.createDiagram(diagramName, viewpointName, representationName);
+        return timedExecute("create_diagram", () -> diagramDelegator.createDiagram(diagramName, viewpointName, representationName));
     }
 
     public String refreshDiagram(String diagramName) {
-        return diagramDelegator.refreshDiagram(diagramName);
+        return timedExecute("refresh_diagram", () -> diagramDelegator.refreshDiagram(diagramName));
     }
 
     public String createPhysicalArchitectureBlank(String diagramName) {
-        return diagramDelegator.createPabDiagram(diagramName, "");
+        return timedExecute("create_pab_blank", () -> diagramDelegator.createPabDiagram(diagramName, ""));
     }
 
     // --- Traceability (validation hygiene) ---

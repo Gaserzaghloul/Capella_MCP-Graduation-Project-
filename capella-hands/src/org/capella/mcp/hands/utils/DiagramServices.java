@@ -580,7 +580,9 @@ public class DiagramServices {
     public static void forceRefreshDiagram(Session session, String diagramName) {
         DDiagram diagram = getAbstractDDiagram(session, diagramName);
         if (diagram != null) {
+            long t0 = System.nanoTime();
             DialectManager.INSTANCE.refresh(diagram, new NullProgressMonitor());
+            MetricsAccumulator.addRefreshNanos(System.nanoTime() - t0);
         }
     }
 

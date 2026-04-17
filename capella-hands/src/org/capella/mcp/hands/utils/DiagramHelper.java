@@ -79,8 +79,10 @@ public class DiagramHelper {
                         protected void doExecute() {
                             for (org.eclipse.sirius.viewpoint.DRepresentation representation : org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE
                                     .getAllRepresentations(session)) {
+                                long t0 = System.nanoTime();
                                 org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(representation,
                                         new NullProgressMonitor());
+                                MetricsAccumulator.addRefreshNanos(System.nanoTime() - t0);
                             }
                         }
                     });
@@ -113,8 +115,10 @@ public class DiagramHelper {
                     new org.eclipse.emf.transaction.RecordingCommand(domain, "Initial Diagram Refresh") {
                         @Override
                         protected void doExecute() {
+                            long t0 = System.nanoTime();
                             org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(finalRep,
                                     new NullProgressMonitor());
+                            MetricsAccumulator.addRefreshNanos(System.nanoTime() - t0);
                         }
                     });
         }

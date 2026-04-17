@@ -354,8 +354,10 @@ public class DiagramDelegator {
                                 new org.eclipse.emf.transaction.RecordingCommand(domain2, "Refresh Diagram") {
                                     @Override
                                     protected void doExecute() {
+                                        long t0 = System.nanoTime();
                                         org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(
                                                 finalDiagram, new NullProgressMonitor());
+                                        MetricsAccumulator.addRefreshNanos(System.nanoTime() - t0);
                                     }
                                 });
                         org.eclipse.sirius.ui.business.api.dialect.DialectUIManager.INSTANCE.openEditor(session,
@@ -712,8 +714,10 @@ public class DiagramDelegator {
                     em.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
                         @Override
                         public void run() {
+                            long t0 = System.nanoTime();
                             org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.refresh(diagram,
                                     new NullProgressMonitor());
+                            MetricsAccumulator.addRefreshNanos(System.nanoTime() - t0);
                             DiagramServices.visualizeExistingExchanges(session, diagramName);
                             try {
                                 if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());

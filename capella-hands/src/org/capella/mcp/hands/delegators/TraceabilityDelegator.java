@@ -85,9 +85,7 @@ public class TraceabilityDelegator {
             PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session.getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(new org.eclipse.emf.transaction.RecordingCommand(domain, "Create Capability") {
-                        @Override
-                        protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create Capability", () -> {
                             org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                             org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
                             if (sa == null) {
@@ -96,11 +94,9 @@ public class TraceabilityDelegator {
                             }
 
                             try {
-                                // Create a ctx::Capability using reflection to avoid hard dependency on metamodel signatures.
                                 EObject cap = createViaFactory("org.polarsys.capella.core.data.ctx.CtxFactory", "createCapability");
                                 setNameIfPresent(cap, capabilityName);
 
-                                // Try to attach into the SA capability package if present, else attach anywhere writable under SA.
                                 EObject capPkg = findFirstByEClassName(sa, "CapabilityPkg");
                                 boolean attached = false;
                                 if (capPkg != null) {
@@ -117,7 +113,6 @@ public class TraceabilityDelegator {
                             } catch (Exception e) {
                                 result[0] = "ERROR: Failed to create Capability: " + e.getMessage();
                             }
-                        }
                     });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
@@ -140,9 +135,7 @@ public class TraceabilityDelegator {
             PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session.getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(new org.eclipse.emf.transaction.RecordingCommand(domain, "Involve Actor in Capability") {
-                        @Override
-                        protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Involve Actor in Capability", () -> {
                             org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                             org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
                             if (sa == null) {
@@ -163,7 +156,6 @@ public class TraceabilityDelegator {
                                     return;
                                 }
 
-                                // Capella metamodel typically uses "involvedActors" on Capability.
                                 boolean ok = addToEListFeatureIfPresent(cap, "involvedActors", actor)
                                         || addToEListFeatureIfPresent(cap, "involvedComponents", actor);
                                 if (!ok) {
@@ -174,7 +166,6 @@ public class TraceabilityDelegator {
                             } catch (Exception e) {
                                 result[0] = "ERROR: " + e.getMessage();
                             }
-                        }
                     });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
@@ -197,9 +188,7 @@ public class TraceabilityDelegator {
             PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session.getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(new org.eclipse.emf.transaction.RecordingCommand(domain, "Set ComponentExchange Kind") {
-                        @Override
-                        protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Set ComponentExchange Kind", () -> {
                             org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
                             EObject found = null;
                             org.eclipse.emf.common.util.TreeIterator<EObject> it = project.eAllContents();
@@ -230,7 +219,6 @@ public class TraceabilityDelegator {
                             EEnum ee = (EEnum) kindF.getEType();
                             EEnumLiteral lit = ee.getEEnumLiteral(kindLiteral);
                             if (lit == null) {
-                                // try by case-insensitive match
                                 for (EEnumLiteral l : ee.getELiterals()) {
                                     if (kindLiteral != null && kindLiteral.equalsIgnoreCase(l.getName())) {
                                         lit = l;
@@ -244,7 +232,6 @@ public class TraceabilityDelegator {
                             }
                             found.eSet(kindF, lit.getInstance());
                             result[0] = "SUCCESS: Set ComponentExchange '" + exchangeName + "' kind to '" + lit.getName() + "'.";
-                        }
                     });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();

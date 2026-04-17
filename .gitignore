@@ -50,3 +50,6 @@ readme_files/
 # Python Files in capella-hands folder 
 #=============
 capella-hands/*.py
+cp-fix.md
+version3.md
+

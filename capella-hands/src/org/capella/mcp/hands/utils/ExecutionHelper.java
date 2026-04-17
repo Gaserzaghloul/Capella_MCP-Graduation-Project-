@@ -90,6 +90,68 @@ public class ExecutionHelper {
         }
     }
 
+    // ── Timed command execution (Parameter 2: lock_ms) ────────────────────
+
+    /**
+     * Execute a RecordingCommand with precise lock-overhead measurement.
+     * lock_ms = time(execute()) - time(doExecute body) using System.nanoTime().
+     *
+     * @param domain the transactional editing domain
+     * @param label  human-readable label for the command
+     * @param logic  the business logic to run inside the transaction
+     */
+    public static void executeWithMetrics(
+            org.eclipse.emf.transaction.TransactionalEditingDomain domain,
+            String label,
+            Runnable logic) {
+        final long[] logicNanos = {0};
+        long beforeExec = System.nanoTime();
+        domain.getCommandStack().execute(
+                new org.eclipse.emf.transaction.RecordingCommand(domain, label) {
+                    @Override
+                    protected void doExecute() {
+                        long logicStart = System.nanoTime();
+                        logic.run();
+                        logicNanos[0] = System.nanoTime() - logicStart;
+                    }
+                });
+        long totalExecNanos = System.nanoTime() - beforeExec;
+        long lockOverhead = totalExecNanos - logicNanos[0];
+        MetricsAccumulator.addLockNanos(lockOverhead);
+        MetricsAccumulator.addLogicNanos(logicNanos[0]);
+    }
+
+    /**
+     * Execute an AbstractCommand via ExecutionManager with precise lock-overhead measurement.
+     * lock_ms = time(em.execute()) - time(run body) using System.nanoTime().
+     *
+     * @param em    the Capella execution manager
+     * @param logic the business logic to run inside the transaction
+     */
+    public static void executeWithMetrics(
+            org.polarsys.capella.common.ef.ExecutionManager em,
+            Runnable logic) {
+        final long[] logicNanos = {0};
+        long beforeExec = System.nanoTime();
+        em.execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {
+            @Override
+            public void run() {
+                long logicStart = System.nanoTime();
+                logic.run();
+                logicNanos[0] = System.nanoTime() - logicStart;
+            }
+
+            @Override
+            public boolean isReadOnly() {
+                return false;
+            }
+        });
+        long totalExecNanos = System.nanoTime() - beforeExec;
+        long lockOverhead = totalExecNanos - logicNanos[0];
+        MetricsAccumulator.addLockNanos(lockOverhead);
+        MetricsAccumulator.addLogicNanos(logicNanos[0]);
+    }
+
     // ── Thread dispatch ──────────────────────────────────────────────────────
 
     /**
@@ -120,7 +182,8 @@ public class ExecutionHelper {
      * No-op when batch mode is active at any depth (batchDepth > 0).
      */
     public static void refreshWorkspace() {
-        if (batchDepth > 0) return; // deferred — skip until outermost endBatch()
+        if (batchDepth > 0)
+            return; // deferred — skip until outermost endBatch()
         try {
             ResourcesPlugin.getWorkspace().getRoot()
                     .refreshLocal(IResource.DEPTH_INFINITE, null);

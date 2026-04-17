@@ -112,10 +112,7 @@ public class SystemEngineeringDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create System Actor") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create System Actor", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
@@ -147,8 +144,7 @@ public class SystemEngineeringDelegator {
                                     autoCreateActorValidationLinks(project, sa, actor);
 
                                     result[0] = "SUCCESS: Created System Actor and Part '" + name + "'.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -173,10 +169,7 @@ public class SystemEngineeringDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create System Component") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create System Component", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
@@ -206,8 +199,7 @@ public class SystemEngineeringDelegator {
                                     mainSystem.getOwnedFeatures().add(part);
 
                                     result[0] = "SUCCESS: Created System Component and Part '" + name + "'.";
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                 } catch (Exception e) {
@@ -232,10 +224,7 @@ public class SystemEngineeringDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Create System Function") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Create System Function", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
@@ -249,8 +238,7 @@ public class SystemEngineeringDelegator {
                                                 .getRootSystemFunction(sa);
                                         rootSF.getOwnedFunctions().add(function);
                                     }
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                     result[0] = "SUCCESS: Created System Function '" + name + "'.";
@@ -276,10 +264,7 @@ public class SystemEngineeringDelegator {
                 try {
                     org.eclipse.emf.transaction.TransactionalEditingDomain domain = session
                             .getTransactionalEditingDomain();
-                    domain.getCommandStack().execute(
-                            new org.eclipse.emf.transaction.RecordingCommand(domain, "Allocate System Function") {
-                                @Override
-                                protected void doExecute() {
+                    ExecutionHelper.executeWithMetrics(domain, "Allocate System Function", () -> {
                                     org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper
                                             .findProject(session);
                                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
@@ -291,7 +276,6 @@ public class SystemEngineeringDelegator {
                                                 .findSystemComponentByName(sa, componentName);
 
                                         if (sf != null && sc != null) {
-                                            // Any SystemComponent in SA (System or Actor) is a valid allocation target
                                             org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation alloc = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
                                                     .createComponentFunctionalAllocation();
                                             alloc.setTargetElement(sf);
@@ -308,8 +292,7 @@ public class SystemEngineeringDelegator {
                                     } else {
                                         result[0] = "ERROR: System Analysis layer not found.";
                                     }
-                                }
-                            });
+                    });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
                     if (result[0] == null)

@@ -59,19 +59,59 @@ class PerformanceTracker:
         conn.commit()
         conn.close()
 
-    def ensure_session(self, label=None):
-        if self.current_session_id is not None:
-            return self.current_session_id
-            
+    def start_new_session(self, label=None):
+        """Force-start a brand new session, abandoning the old one.
+        Called once when the MCP server boots up."""
         if not label:
             label = f"Session {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-            
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
         cursor.execute('INSERT INTO sessions (label) VALUES (?)', (label,))
         self.current_session_id = cursor.lastrowid
+        self.last_tool_end_time = None
         conn.commit()
         conn.close()
+        print(f"[TRACKER] 🆕 New session created: id={self.current_session_id}, label='{label}'")
+        return self.current_session_id
+
+    def ensure_session(self, label=None):
+        """Checks if a newer session exists in the DB (created by Dashboard) 
+        and joins it, otherwise stays on current or creates first session."""
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        
+        # 1. Check for the absolute latest session in the DB
+        cursor.execute('SELECT id FROM sessions ORDER BY id DESC LIMIT 1')
+        row = cursor.fetchone()
+        
+        if row:
+            latest_id = row[0]
+            # If the DB has a NEWER session than our current one, switch to it!
+            if self.current_session_id is None or latest_id > self.current_session_id:
+                import sys
+                print(f"[TRACKER] 🔄 Auto-switching to newer session ID={latest_id}", file=sys.stderr)
+                self.current_session_id = latest_id
+                self.last_tool_end_time = None # Reset turnaround for new session
+                conn.close()
+                return latest_id
+            
+            # If we already have a session and no newer exists, verify it still exists
+            cursor.execute('SELECT count(*) FROM sessions WHERE id = ?', (self.current_session_id,))
+            if cursor.fetchone()[0] > 0:
+                conn.close()
+                return self.current_session_id
+                
+        # 2. If NO sessions exist at all, create one
+        if not label:
+            label = f"Session {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+            
+        cursor.execute('INSERT INTO sessions (label) VALUES (?)', (label,))
+        self.current_session_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+        
+        import sys
+        print(f"[TRACKER] 🆕 New session created: id={self.current_session_id}", file=sys.stderr)
         return self.current_session_id
 
     def log_tool_execution(self, tool_name, total_latency_ms, java_metrics, status="SUCCESS", details=""):

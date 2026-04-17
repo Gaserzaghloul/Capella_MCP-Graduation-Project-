@@ -38,6 +38,12 @@ control_layer = None
 async def list_tools() -> list[Tool]:
     """List available Capella tools"""
     return [
+        # ── PRIORITY 0: CONNECTION CHECK ─────────────────────────────────────────
+        Tool(
+            name="ping",
+            description="[CALL FIRST — ALWAYS] Test the connection to Capella. Call this before any other tool to verify the Java bridge is alive.",
+            inputSchema={"type": "object", "properties": {}}
+        ),
         # ── PRIORITY 1: CONNECTION & SESSION SETUP ──────────────────────────────
         Tool(
             name="create_project",
@@ -531,7 +537,21 @@ async def main():
         gateway = JavaGateway(gateway_parameters=GatewayParameters(port=25333))
         hands = gateway.entry_point
         control_layer = ControlLayerEngine(hands)
-        print("[MCP SERVER] Connected and Control Layer initialized.", file=sys.stderr)
+
+        # ── JVM WARM-UP ──────────────────────────────────────────────────────
+        # Fire rapid pings to force JIT compilation of the Py4J serialization
+        # pipeline and Java reflection paths. This eliminates the cold-start
+        # penalty (~3-4s) that would otherwise hit the first real tool call.
+        print("[MCP SERVER] 🔥 Warming up JVM (3 pings)...", file=sys.stderr)
+        for i in range(3):
+            try:
+                t0 = time.time()
+                result = hands.ping()
+                elapsed = (time.time() - t0) * 1000
+                print(f"  Ping {i+1}/3: {elapsed:.0f}ms → {result}", file=sys.stderr)
+            except Exception as e:
+                print(f"  Ping {i+1}/3: FAILED → {e}", file=sys.stderr)
+        print("[MCP SERVER] ✅ Warm-up complete. Ready for Claude.", file=sys.stderr)
         async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
             await app.run(read_stream, write_stream, app.create_initialization_options())
     except Exception as e:

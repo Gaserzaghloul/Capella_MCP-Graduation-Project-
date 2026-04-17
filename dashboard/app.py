@@ -16,6 +16,17 @@ def get_db_connection():
 def index():
     return render_template("index.html")
 
+@app.route("/api/sessions", methods=["POST"])
+def create_session():
+    from datetime import datetime
+    conn = get_db_connection()
+    label = f"Session {datetime.now().strftime('%H:%M:%S')}"
+    cursor = conn.execute('INSERT INTO sessions (label) VALUES (?)', (label,))
+    new_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return jsonify({"id": new_id, "label": label, "start_time": datetime.now().isoformat()})
+
 @app.route("/api/sessions")
 def list_sessions():
     conn = get_db_connection()
@@ -56,4 +67,4 @@ def rename_session(sid):
     return jsonify({"status": "success"})
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5001, debug=True)
+    app.run(host="0.0.0.0", port=5050, debug=True)
