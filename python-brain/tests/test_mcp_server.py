@@ -269,6 +269,37 @@ async def test_accumulation_mode_transparent_upgrade(mock_capella_hands):
     mock_capella_hands.executeBatchCalls.assert_called_once()
 
 
+# ── PHASE 2.5: DEGRADATION & TRACKER TESTS ─────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_dummy_tracker_degradation():
+    """
+    Test that when the dashboard module is not deployed, the fallback 
+    DummyTracker dynamically swallows unknown methods without crashing.
+    """
+    import sys
+    import importlib
+    from unittest.mock import patch
+
+    # Temporarily hide the performance_tracker to force the ImportError fallback in mcp_server
+    with patch.dict('sys.modules', {'performance_tracker': None}):
+        import mcp_server
+        # Reload strictly grabs the imported state with the fake missing module
+        mcp_server = importlib.reload(mcp_server)
+        
+        try:
+            # Test that __getattr__ generates dummy methods on the fly for missing API calls
+            mcp_server.tracker.log_tool_execution("test_tool", {"arg": 1})
+            mcp_server.tracker.track_session_start()
+            mcp_server.tracker.any_made_up_method_name()
+            
+            # Test the context manager transaction yield safety
+            with mcp_server.tracker.transaction("some context"):
+                 pass
+                 
+        except Exception as e:
+            pytest.fail(f"DummyTracker fallback crashed: {e}")
+            
 # ── PHASE 3: ADVANCED DEPENDENCY VALIDATION ─────────────────────────────────
 
 @pytest.mark.asyncio
