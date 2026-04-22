@@ -740,6 +740,32 @@ class CapellaMCPSetup:
         except Exception as exc:
             return False, str(exc)
 
+    def _is_app_real(self, key: str) -> tuple[bool, str]:
+        """Checks if the target LLM tool is actually installed on this system."""
+        local = Path(os.environ.get("LOCALAPPDATA", "~"))
+        
+        if key == "claude":
+            # Check standard installer path
+            p1 = local / "Programs" / "Claude" / "Claude.exe"
+            # Check Squirrel installer path
+            p2 = local / "Claude" / "Update.exe"
+            # Check for config parent (already exists if they ran it once)
+            p3 = CLAUDE_CONFIG_PATH.parent
+            if p1.exists() or p2.exists() or p3.exists():
+                return True, ""
+            return False, "Claude Desktop not found. Please install it from: https://claude.ai/download"
+            
+        if key == "cursor":
+            # Check standard path
+            p1 = local / "Programs" / "cursor" / "Cursor.exe"
+            # Check config parent
+            p2 = CURSOR_CONFIG_PATH.parent
+            if p1.exists() or p2.exists():
+                return True, ""
+            return False, "Cursor IDE not found. Please install it from: https://cursor.com"
+            
+        return True, ""
+
     def _deploy_config(self):
         if not self.venv_ok:
             messagebox.showwarning(
@@ -752,8 +778,45 @@ class CapellaMCPSetup:
         config = self._generate_mcp_config()
         choice = self.llm_choice.get()
 
+        # -- INSTALLATION VERIFICATION --
+        apps_to_check = []
+        if choice == "claude": apps_to_check = ["claude"]
+        elif choice == "cursor": apps_to_check = ["cursor"]
+        elif choice == "both": apps_to_check = ["claude", "cursor"]
+        
+        found = []
+        missing = []
+        for app in apps_to_check:
+            installed, err = self._is_app_real(app)
+            if installed: found.append(app)
+            else: missing.append((app, err))
+        
+        deploy_selection = list(found)
+
+        if missing and not found:
+            # Everything missing -> Stop
+            err_msg = "\n\n".join([m[1] for m in missing])
+            messagebox.showwarning("Target App Missing", f"Setup cannot proceed:\n\n{err_msg}")
+            self._log("[CANCEL] Deployment aborted: Target apps not found.")
+            return
+            
+        elif missing and found:
+            # Mixed state (one found, one missing) -> Offer partial deploy
+            missing_names = ", ".join([m[0].capitalize() for m in missing])
+            found_names = ", ".join([f.capitalize() for f in found])
+            
+            proceed = messagebox.askyesno(
+                "Partial Installation Detected",
+                f"I found {found_names} but could NOT find {missing_names}.\n\n"
+                f"Would you like to proceed with deploying to {found_names} only?"
+            )
+            if not proceed:
+                self._log("[CANCEL] Deployment aborted by user.")
+                return
+            deploy_selection = found
+
         targets: list[tuple[str, Path]] = []
-        if choice in ("claude", "both"):
+        if "claude" in deploy_selection:
             targets.append(("Claude Desktop (Standard)", CLAUDE_CONFIG_PATH))
             
             # Detect Windows MSIX / Store app installations of Claude
@@ -762,7 +825,7 @@ class CapellaMCPSetup:
                 store_path = p / "claude_desktop_config.json"
                 targets.append(("Claude Desktop (Windows Store)", store_path))
                 
-        if choice in ("cursor", "both"):
+        if "cursor" in deploy_selection:
             targets.append(("Cursor IDE", CURSOR_CONFIG_PATH))
 
         self._log("\n[CONFIG] Deploying...")
