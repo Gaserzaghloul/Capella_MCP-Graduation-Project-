@@ -381,6 +381,19 @@
             }
         }
 
+        let expandedIds = new Set();
+
+        function toggleDetails(id) {
+            const el = document.getElementById(`details-${id}`);
+            if (expandedIds.has(id)) {
+                expandedIds.delete(id);
+                el.classList.add('hidden');
+            } else {
+                expandedIds.add(id);
+                el.classList.remove('hidden');
+            }
+        }
+
         function renderTable() {
             const body = document.getElementById('tableBody');
             const filter = document.getElementById('toolFilter').value.toLowerCase();
@@ -388,17 +401,45 @@
             body.innerHTML = rawData.tool_metrics
                 .filter(t => t.tool_name.toLowerCase().includes(filter))
                 .map(t => {
-                    // Correcting Total Calculation: Sum of the 3 Java components + Bridge
+                    const isError = t.status === "ERROR" || t.status === "FATAL";
                     const trueTotal = t.bridge_overhead_ms + t.lock_unlock_ms + t.refresh_ms + t.logic_ms;
+                    const isExpanded = expandedIds.has(t.id);
+                    
+                    const statusIcon = isError 
+                        ? `<span class="text-red-500 font-bold ml-2">✕</span>`
+                        : `<span class="text-emerald-500 font-bold ml-2">✓</span>`;
+
                     return `
-                    <tr class="border-b border-white/5 hover:bg-white/5 transition">
+                    <tr class="border-b border-white/5 hover:bg-white/5 transition ${isError ? 'cursor-pointer' : ''}" 
+                        ${isError ? `onclick="toggleDetails(${t.id})"` : ''}>
                         <td class="py-3 text-slate-500">${new Date(t.timestamp).toLocaleTimeString()}</td>
-                        <td class="py-3 font-semibold">${t.tool_name}</td>
+                        <td class="py-3">
+                            <div class="flex items-center">
+                                <span class="font-semibold ${isError ? 'text-red-400' : ''}">${t.tool_name}</span>
+                                ${statusIcon}
+                            </div>
+                        </td>
                         <td class="py-3 text-blue-400 opacity-80">${formatTime(t.bridge_overhead_ms)}</td>
                         <td class="py-3 text-emerald-400 opacity-80">${formatTime(t.lock_unlock_ms)}</td>
                         <td class="py-3 text-amber-400 opacity-80">${formatTime(t.refresh_ms)}</td>
                         <td class="py-3 text-purple-400 opacity-80">${formatTime(t.llm_turnaround_ms)}</td>
                         <td class="py-3 font-bold text-white">${formatTime(trueTotal)}</td>
+                    </tr>
+                    <tr id="details-${t.id}" class="${isExpanded ? '' : 'hidden'} bg-black/60 shadow-inner">
+                        <td colspan="7" class="py-2 px-6">
+                            <div class="bg-slate-950 p-4 border-l-4 border-red-500 rounded-r-lg font-mono text-[10px] text-red-400 whitespace-pre-wrap text-left shadow-2xl">
+                                <div class="text-slate-500 mb-2 uppercase tracking-widest font-sans text-[8px] font-bold flex justify-between items-center border-b border-white/5 pb-2">
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+                                        <span>Terminal Log Output</span>
+                                    </div>
+                                    <div class="text-[8px] text-slate-600 italic font-normal pr-1">Tap row to minimize</div>
+                                </div>
+                                <div class="pl-1 leading-normal">
+                                    ${(t.details || 'No additional error details provided.').trim()}
+                                </div>
+                            </div>
+                        </td>
                     </tr>
                     `;
                 }).join('');
@@ -421,6 +462,7 @@
             const deletedId = currentSessionId;
             await fetch(`/api/session/${deletedId}`, { method: 'DELETE' });
             currentSessionId = null;
+            expandedIds.clear();
 
             // Load remaining sessions and auto-select the most recent one
             const sessions = await loadSessions();
