@@ -147,6 +147,11 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="validate_model",
+            description="Run Capella model validation rules.",
+            inputSchema={"type": "object", "properties": {}}
+        ),
+        Tool(
             name="create_pab_diagram",
             description="Create a new Physical Architecture Blank (PAB) diagram.",
             inputSchema={

@@ -82,6 +82,7 @@ TOOL_LAYER_MAP: Dict[str, ArchitectureLayer] = {
     "allocate_functional_exchange":             ArchitectureLayer.CROSS_LAYER,
     "transition_logical_actor_to_physical":     ArchitectureLayer.CROSS_LAYER,
     "refresh_diagram":                          ArchitectureLayer.CROSS_LAYER,
+    "validate_model":                           ArchitectureLayer.CROSS_LAYER,
 
     # General / Session management
     "ping":             ArchitectureLayer.GENERAL,
@@ -227,6 +228,7 @@ REQUIRED_ARGS_MAP: Dict[str, List[str]] = {
     "allocate_physical_function":           ["function_name", "component_name"],
     "create_and_allocate_physical_function":["function_name", "component_name"],
     "create_pa_hardware_module":            ["diagram_name", "node_name"],
+    "validate_model":                       [],
     "execute_batch":                        ["commands"],
 }
 

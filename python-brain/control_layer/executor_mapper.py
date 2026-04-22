@@ -50,6 +50,7 @@ TOOL_TO_JAVA_METHOD = {
     "allocate_functional_exchange": ("allocateFunctionalExchangeToComponentExchange", ["functional_exchange_name", "component_exchange_name"]),
     "transition_logical_actor_to_physical": ("transitionLogicalActorToPhysical", ["name"]),
     "refresh_diagram": ("refreshDiagram", ["name"]),
+    "validate_model": ("validateModel", []),
 
     # Batch lifecycle tools (manual batch control — use execute_batch for full automation)
     "begin_batch":     ("beginBatch",   []),

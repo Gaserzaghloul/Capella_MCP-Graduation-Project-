@@ -43,7 +43,7 @@ class Validator:
         before Eclipse finishes setting the Active Session, causing "No active session" errors.
         Therefore, session tools MUST be executed alone (atomically).
         """
-        session_tools = {"create_project", "open_session", "close_session"}
+        session_tools = {"create_project", "open_session", "close_session", "validate_model"}
         ops_in_plan = [op.get("tool") for op in plan.operations]
         
         found_session_tools = session_tools.intersection(ops_in_plan)

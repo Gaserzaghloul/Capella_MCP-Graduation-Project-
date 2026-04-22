@@ -14,6 +14,7 @@ public class CapellaEntryPoint {
     private final TransitionDelegator transitionDelegator = new TransitionDelegator();
     private final DiagramDelegator diagramDelegator = new DiagramDelegator();
     private final TraceabilityDelegator traceabilityDelegator = new TraceabilityDelegator();
+    private final ValidationDelegator validationDelegator = new ValidationDelegator();
 
     private interface DelegatorCall {
         String call();
@@ -337,5 +338,9 @@ public class CapellaEntryPoint {
     // --- High-level workflows ---
     public String setupSaLayer(String actors, String functions, String exchanges) {
         return timedExecute("setup_sa_layer", () -> systemEngineeringDelegator.setupSaLayer(actors, functions, exchanges));
+    }
+
+    public String validateModel() {
+        return timedExecute("validate_model", () -> validationDelegator.validateModel());
     }
 }
