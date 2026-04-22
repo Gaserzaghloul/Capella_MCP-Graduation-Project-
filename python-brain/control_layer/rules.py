@@ -91,11 +91,6 @@ TOOL_LAYER_MAP: Dict[str, ArchitectureLayer] = {
     "list_sessions":    ArchitectureLayer.GENERAL,
     "get_model_info":   ArchitectureLayer.GENERAL,
     "refresh_diagrams": ArchitectureLayer.GENERAL,
-
-    # Batch lifecycle (manual batch control)
-    "begin_batch":     ArchitectureLayer.GENERAL,
-    "end_batch":       ArchitectureLayer.GENERAL,
-    "force_end_batch": ArchitectureLayer.GENERAL,
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -232,11 +227,6 @@ REQUIRED_ARGS_MAP: Dict[str, List[str]] = {
     "allocate_physical_function":           ["function_name", "component_name"],
     "create_and_allocate_physical_function":["function_name", "component_name"],
     "create_pa_hardware_module":            ["diagram_name", "node_name"],
-    "setup_sa_layer":                       ["actors", "functions"],
     "execute_batch":                        ["commands"],
-    # batch lifecycle — no required args (skip_refresh is optional)
-    "begin_batch":     [],
-    "end_batch":       [],
-    "force_end_batch": [],
 }
 

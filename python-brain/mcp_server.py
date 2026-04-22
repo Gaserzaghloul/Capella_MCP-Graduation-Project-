@@ -422,25 +422,26 @@ async def list_tools() -> list[Tool]:
         ),
         # ── PERFORMANCE: BATCH TOOLS ───────────────────────────────────────
         Tool(
-            name="begin_batch",
-            description="Start buffering modeling operations into an optimized batch.",
-            inputSchema={"type": "object", "properties": {}}
-        ),
-        Tool(
             name="execute_batch",
             description="PRIMARY EXECUTION: Execute an array of modeling operations in 1 round-trip.",
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "commands": {"type": "array", "items": {"type": "object"}},
+                    "commands": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": {"type": "string", "description": "The name of the tool to execute"},
+                                "args": {"type": "object", "description": "The arguments object for the tool"}
+                            },
+                            "required": ["tool", "args"]
+                        }
+                    },
                     "skip_refresh": {"type": "boolean"}
-                }
+                },
+                "required": ["commands"]
             }
-        ),
-        Tool(
-            name="end_batch",
-            description="End and flush buffered operations.",
-            inputSchema={"type": "object", "properties": {"skip_refresh": {"type": "boolean"}}}
         ),
         # ── PERFORMANCE: MERGED TOOLS ──────────────────────────────────────
         Tool(

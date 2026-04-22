@@ -1,21 +1,7 @@
 from typing import List, Dict, Any
 from .rules import ArchitectureLayer, TOOL_LAYER_MAP
 
-# Tools that must be sorted before allocation tools during canonicalization
-_CREATION_PRIORITY = 0
-_ALLOCATION_PRIORITY = 1
-_DIAGRAM_PRIORITY = 2
-_DEFAULT_PRIORITY = 1
 
-def _tool_priority(tool: str) -> int:
-    from .rules import CREATION_TOOLS, ALLOCATION_TOOLS, DIAGRAM_TOOLS
-    if tool in CREATION_TOOLS:
-        return _CREATION_PRIORITY
-    if tool in ALLOCATION_TOOLS:
-        return _ALLOCATION_PRIORITY
-    if tool in DIAGRAM_TOOLS:
-        return _DIAGRAM_PRIORITY
-    return _DEFAULT_PRIORITY
 
 
 class Analyzer:
@@ -37,12 +23,9 @@ class Analyzer:
                 op for op in raw_ops
                 if op.get("tool") and isinstance(op.get("args", {}), dict)
             ]
-            # Step 2: canonicalize ordering (create → allocate → diagram)
-            #         within the same priority group keep original order (stable sort)
-            canonical_ops = sorted(clean_ops, key=lambda op: _tool_priority(op.get("tool", "")))
 
             # ── LAYER DETECTION ───────────────────────────────────────────────
-            layers = {TOOL_LAYER_MAP.get(op.get("tool"), ArchitectureLayer.CROSS_LAYER) for op in canonical_ops}
+            layers = {TOOL_LAYER_MAP.get(op.get("tool"), ArchitectureLayer.CROSS_LAYER) for op in clean_ops}
             pure_layers = layers - {ArchitectureLayer.GENERAL}
 
             if not pure_layers:
@@ -56,7 +39,7 @@ class Analyzer:
                 "name":        "execute_batch",
                 "args":        arguments,
                 "layer":       final_layer,
-                "operations":  canonical_ops,
+                "operations":  clean_ops,
                 "is_batch":    True,
                 "is_workflow": False,
             }

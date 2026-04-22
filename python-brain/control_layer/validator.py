@@ -154,6 +154,13 @@ class Validator:
             if tool in CREATION_TOOLS:
                 name = args.get("name")
                 if name:
+                    if name in created_names:
+                        raise ValidationError(
+                            f"DUPLICATE OPERATION at step {i}: A creation tool is trying to "
+                            f"create element '{name}' which was already created earlier "
+                            f"in this same batch transaction.",
+                            failing_step=i,
+                        )
                     created_names.add(name)
 
             # For every tool in DEPENDENCY_KEY_MAP, verify its dependencies

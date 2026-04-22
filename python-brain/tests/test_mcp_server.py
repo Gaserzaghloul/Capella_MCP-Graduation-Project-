@@ -246,29 +246,6 @@ async def test_execute_batch(mock_capella_hands):
     assert "SUCCESS" in result[0].text
     mock_capella_hands.executeBatchCalls.assert_called_once()
 
-@pytest.mark.asyncio
-async def test_accumulation_mode_transparent_upgrade(mock_capella_hands):
-    """Test that legacy begin_batch -> atomic ops -> end_batch auto-converts to execute_batch."""
-    mock_capella_hands.executeBatchCalls.return_value = "STATUS: SUCCESS\nExecuted: 2 / 2\nFailed: 0"
-    
-    # 1. Start batch
-    res1 = await call_tool("begin_batch", {})
-    assert "BATCH_STARTED" in res1[0].text
-    
-    # 2. Buffer ops (should NOT call java yet)
-    await call_tool("create_logical_component", {"name": "Acc1"})
-    await call_tool("allocate_logical_function", {"function_name": "AccFunc", "component_name": "Acc1"})
-    
-    mock_capella_hands.createLogicalComponent.assert_not_called()
-    mock_capella_hands.allocateLogicalFunctionToLogicalComponent.assert_not_called()
-    
-    # 3. End batch (should secretly fire executeBatchCalls)
-    res3 = await call_tool("end_batch", {"skip_refresh": False})
-    
-    assert "SUCCESS" in res3[0].text
-    mock_capella_hands.executeBatchCalls.assert_called_once()
-
-
 # ── PHASE 2.5: DEGRADATION & TRACKER TESTS ─────────────────────────────────
 
 @pytest.mark.asyncio

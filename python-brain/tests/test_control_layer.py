@@ -2,17 +2,25 @@ import sys
 import os
 import asyncio
 import pytest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 # Add project root to path so we can import modules
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from control_layer.engine import ControlLayerEngine
-from control_layer.analyzer import ArchitectureLayer, RequestIntent
+from control_layer.analyzer import ArchitectureLayer
 
 @pytest.fixture
 def mock_hands():
-    return MagicMock()
+    mock = MagicMock()
+    # Mocking gateway client to avoid py4j failures during convert()
+    mock._gateway_client = MagicMock()
+    return mock
+
+@pytest.fixture(autouse=True)
+def patch_list_converter():
+    with patch('py4j.java_collections.ListConverter.convert', side_effect=lambda *args, **kwargs: args[0] if isinstance(args[0], list) else args[1]):
+        yield
 
 @pytest.fixture
 def control_layer(mock_hands):
@@ -57,7 +65,8 @@ async def test_cross_layer_violation(control_layer):
     
     result = await control_layer.execute_request("execute_batch", {"commands": commands})
     
-    assert "PLANNING ERROR: CROSS-LAYER VIOLATION" in result
+    assert "TRANSACTION FAILED" in result
+    assert "CROSS-LAYER VIOLATION" in result
 
 @pytest.mark.asyncio
 async def test_validator_duplicate_prevention(control_layer):
@@ -69,7 +78,8 @@ async def test_validator_duplicate_prevention(control_layer):
     
     result = await control_layer.execute_request("execute_batch", {"commands": commands})
     
-    assert "VALIDATION ERROR: DUPLICATE OPERATION" in result
+    assert "TRANSACTION FAILED" in result
+    assert "DUPLICATE OPERATION" in result
 
 @pytest.mark.asyncio
 async def test_batch_size_limit(control_layer):
@@ -78,4 +88,5 @@ async def test_batch_size_limit(control_layer):
     
     result = await control_layer.execute_request("execute_batch", {"commands": commands})
     
-    assert "VALIDATION ERROR: BATCH SIZE EXCEEDED" in result
+    assert "TRANSACTION FAILED" in result
+    assert "BATCH SIZE EXCEEDED" in result

@@ -87,16 +87,17 @@ public class CapellaEntryPoint {
                     argTypes[j] = String.class;
                 }
                 
-                final int currentIdx = i;
-                String meta = timedExecute(methodName, () -> {
-                    try {
-                        java.lang.reflect.Method m = getCachedMethod(methodName, argTypes);
-                        Object res = m.invoke(this, invokeArgs);
-                        return res != null ? res.toString() : "";
-                    } catch (Exception e) {
-                        return "ERROR: " + (e.getCause() != null ? e.getCause().getMessage() : e.getMessage());
-                    }
-                });
+                String meta;
+                try {
+                    java.lang.reflect.Method m = getCachedMethod(methodName, argTypes);
+                    Object res = m.invoke(this, invokeArgs);
+                    meta = res != null ? res.toString() : "";
+                } catch (Exception e) {
+                    String errMessage = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
+                    if (errMessage == null) errMessage = "Unknown error";
+                    meta = String.format("{\"tool\": \"%s\", \"duration_ms\": 0, \"lock_ms\": 0, \"logic_ms\": 0, \"refresh_ms\": 0, \"result\": \"ERROR: %s\"}",
+                            methodName, errMessage.replace("\"", "\\\"").replace("\n", "\\n"));
+                }
                 resultsMetadata.add(meta);
                 
                 // Fail-fast if result inside JSON is an error
