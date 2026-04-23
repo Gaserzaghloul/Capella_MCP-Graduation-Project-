@@ -75,7 +75,7 @@ async def test_create_logical_component(mock_capella_hands):
 async def test_create_node_pc_root(mock_capella_hands):
     """Test creating a root level Node PC"""
     # Satisfy prerequisite
-    await call_tool("transition_logical_actor_to_physical", {"actor_name": "TestActor"})
+    await call_tool("transition_logical_actor_to_physical", {"name": "TestActor"})
     args = {
         "diagram_name": "My PAB",
         "name": "My Node"
@@ -90,7 +90,7 @@ async def test_create_node_pc_root(mock_capella_hands):
 async def test_create_node_pc_nested(mock_capella_hands):
     """Test creating a nested Node PC"""
     # Satisfy prerequisite
-    await call_tool("transition_logical_actor_to_physical", {"actor_name": "TestActor"})
+    await call_tool("transition_logical_actor_to_physical", {"name": "TestActor"})
     args = {
         "diagram_name": "My PAB",
         "parent_node_name": "Parent Node",
