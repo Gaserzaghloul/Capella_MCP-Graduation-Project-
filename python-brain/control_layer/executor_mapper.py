@@ -24,6 +24,8 @@ TOOL_TO_JAVA_METHOD = {
     # LA Layer
     "create_logical_component": ("createLogicalComponent", ["name"]),
     "list_logical_functions": ("listLogicalFunctions", []),
+    "list_physical_functions": ("listPhysicalFunctions", []),
+    "list_physical_components": ("listPhysicalComponents", []),
     "allocate_logical_function": ("allocateLogicalFunctionToLogicalComponent", ["function_name", "component_name"]),
     "create_lab_diagram": ("createLabDiagram", ["name", "target_component_names"]),
     "transition_system_function": ("transitionSystemFunctionToLogical", ["name"]),

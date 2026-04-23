@@ -1,10 +1,10 @@
 import sys
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional, Set
 from .analyzer import Analyzer
 from .planner import Planner
 from .validator import Validator, ValidationError
 from .executor import Executor
-from .rules import ExecutionPlan, TransactionStatus
+from .rules import ExecutionPlan
 
 
 class ControlLayerEngine:
@@ -13,26 +13,21 @@ class ControlLayerEngine:
 
     EXECUTION POLICY
     ────────────────
-    The Control Layer enforces identical behaviour across ALL LLM agents
-    (Claude, Cursor, GPT, etc.) by upgrading every request to the optimal
-    execution path, regardless of how the LLM chose to call it.
-
     1. Direct execute_batch call
        → full validated BATCH pipeline → 1 Py4J TCP call
 
-    2. begin_batch / atomic ops / end_batch    ← auto-upgraded
-       → ops are buffered silently during accumulation mode
-       → end_batch flushes ALL buffered ops through the SAME
-         validated BATCH pipeline → 1 Py4J TCP call
-       Result: IDENTICAL performance to approach 1.
+    2. begin_batch / atomic ops / end_batch    ← manual accumulation
+       → ops are buffered and executed atomically on end_batch → 1 Py4J TCP call
 
-    3. Single atomic call (ATOMIC tools, session tools, etc.)
-       → direct ATOMIC dispatch
+    3. Single atomic call (SA / LA / PA tools)
+       → Approach C: Hybrid Fail-Fast + Next-Step Hints
+         a) PREREQUISITE GUARD: if out-of-order, rejected with clear error + what to call instead
+         b) NEXT-STEP HINT: every SUCCESS response tells the LLM exactly what to call next
+         c) Session state resets on create_project / open_session
 
     Failure policy
     ──────────────
     Any failure at any stage immediately stops execution.
-    No partial results are applied.
     The agent receives: TRANSACTION FAILED [step N]: <reason>
     """
 
@@ -42,24 +37,449 @@ class ControlLayerEngine:
         self.validator = Validator()
         self.executor  = Executor(hands_gateway)
 
+        # ── Manual accumulation state (begin_batch / end_batch) ──────────────
+        self._accumulating: bool = False
+        self._op_buffer: List[Dict[str, Any]] = []
+        self._skip_refresh_on_flush: bool = False
+
+        # ── Approach C: Session State Tracker ────────────────────────────────
+        # Tracks what elements have been created/allocated in this session.
+        # Resets on create_project or open_session.
+        self._session: Dict[str, Set[str]] = self._empty_session()
+
+    # ── SESSION STATE HELPERS ─────────────────────────────────────────────────
+
+    def _empty_session(self) -> Dict[str, Set[str]]:
+        return {
+            "created_system_functions":    set(),
+            "created_system_actors":       set(),
+            "allocated_system_functions":  set(),
+            "sa_work_started":             False,
+            "sa_exchanges_created":         False,  # True once any create_functional_exchange succeeds
+            "created_logical_components":   set(),
+            "la_components_with_allocations": set(),
+            "la_exchanges_created":         False,  # True once any create_component_exchange succeeds
+            "created_node_pcs":             set(),
+            "created_behaviour_pcs":        set(),
+            "deployed_behaviour_pcs":       set(),
+            "pa_work_started":              False,
+            "pa_actors_transitioned":       False,  # True once transition_logical_actor_to_physical called
+            "pa_links_created":             False,
+        }
+
+    def _reset_session(self):
+        self._session = self._empty_session()
+        print("[CONTROL LAYER] 🔄 Session state reset.", file=sys.stderr)
+
+    def _update_session(self, tool_name: str, arguments: dict, result: str):
+        """Update session tracking after a SUCCESSFUL atomic tool execution."""
+        if "ERROR" in result or "FAILED" in result:
+            return  # Don't track failed operations
+        name = arguments.get("name", "")
+        # ── SA tracking ───────────────────────────────────────────────────────
+        if tool_name in ("create_system_actor", "create_system_function",
+                         "allocate_system_function", "setup_sa_layer"):
+            self._session["sa_work_started"] = True
+        if tool_name == "create_functional_exchange":
+            self._session["sa_exchanges_created"] = True
+        if tool_name == "create_system_function"  and name: self._session["created_system_functions"].add(name)
+        if tool_name == "create_system_actor"     and name: self._session["created_system_actors"].add(name)
+        if tool_name == "allocate_system_function":
+            fn = arguments.get("function_name", "")
+            if fn: self._session["allocated_system_functions"].add(fn)
+        # ── LA tracking ───────────────────────────────────────────────────────
+        if tool_name == "create_component_exchange":
+            self._session["la_exchanges_created"] = True
+        if tool_name == "create_logical_component" and name: self._session["created_logical_components"].add(name)
+        if tool_name == "allocate_logical_function":
+            comp = arguments.get("component_name", "")
+            if comp: self._session["la_components_with_allocations"].add(comp)
+        # ── PA tracking ───────────────────────────────────────────────────────
+        # Note: create_physical_component is excluded — it creates BEHAVIOR PCs,
+        # not hardware nodes, and must NOT unlock the PAB prerequisite guard.
+        if tool_name in ("create_node_pc", "create_behaviour_node_pc",
+                         "deploy_behavior_pc", "create_pa_hardware_module",
+                         "create_physical_link"):
+            self._session["pa_work_started"] = True
+        if tool_name == "transition_logical_actor_to_physical":
+            self._session["pa_actors_transitioned"] = True
+        if tool_name == "create_physical_link":
+            self._session["pa_links_created"] = True
+        if tool_name == "create_node_pc"           and name: self._session["created_node_pcs"].add(name)
+        if tool_name == "create_behaviour_node_pc" and name: self._session["created_behaviour_pcs"].add(name)
+        if tool_name == "deploy_behavior_pc":
+            bp = arguments.get("behavior_pc_name", "")
+            if bp: self._session["deployed_behaviour_pcs"].add(bp)
+
+    # ── APPROACH C: PREREQUISITE GUARD ────────────────────────────────────────
+
+    def _check_prerequisites(self, tool_name: str, arguments: dict) -> Optional[str]:
+        """
+        Returns an error string if prerequisites are not met, else None.
+        Only applied to atomic calls (not batches).
+        """
+        s = self._session
+
+        # ── SA LAYER ──────────────────────────────────────────────────────────
+        if tool_name == "allocate_system_function":
+            fn = arguments.get("function_name", "")
+            if fn and s["created_system_functions"] and fn not in s["created_system_functions"]:
+                return (
+                    f"PREREQUISITE NOT MET: System function '{fn}' was not created in this session. "
+                    f"Call create_system_function(name='{fn}') before allocating it."
+                )
+
+        if tool_name == "create_sab_diagram":
+            if not s["sa_work_started"]:
+                return (
+                    "PREREQUISITE NOT MET: No System Analysis elements created yet. "
+                    "Create system actors, system functions, allocate them, and create "
+                    "functional exchanges BEFORE creating the SAB diagram."
+                )
+            if not s["sa_exchanges_created"]:
+                return (
+                    "PREREQUISITE NOT MET: No functional exchanges created yet. "
+                    "Call create_functional_exchange to define interactions between system functions "
+                    "BEFORE creating the SAB diagram."
+                )
+            unallocated = s["created_system_functions"] - s["allocated_system_functions"]
+            if unallocated:
+                names = "', '".join(sorted(unallocated))
+                return (
+                    f"PREREQUISITE NOT MET: The following system functions were created but not yet allocated: "
+                    f"['{names}']. Call allocate_system_function for each before creating the SAB diagram."
+                )
+
+        # ── LA LAYER ──────────────────────────────────────────────────────────
+        if tool_name == "allocate_logical_function":
+            comp = arguments.get("component_name", "")
+            if comp and s["created_logical_components"] and comp not in s["created_logical_components"]:
+                return (
+                    f"PREREQUISITE NOT MET: Logical component '{comp}' was not created in this session. "
+                    f"Call create_logical_component(name='{comp}') before allocating functions to it."
+                )
+
+        if tool_name == "create_lab_diagram":
+            if not s["la_exchanges_created"]:
+                return (
+                    "PREREQUISITE NOT MET: No component exchanges created yet. "
+                    "Call create_component_exchange to define interactions between logical components "
+                    "BEFORE creating the LAB diagram."
+                )
+
+        # ── PA LAYER ──────────────────────────────────────────────────────────
+        if tool_name == "create_node_pc":
+            if not s["pa_actors_transitioned"]:
+                return (
+                    "PREREQUISITE NOT MET: Logical actors have not been transitioned to Physical yet. "
+                    "Call transition_logical_actor_to_physical for each logical actor "
+                    "BEFORE creating Node PCs. This ensures actors appear in the PAB diagram."
+                )
+
+        if tool_name == "create_behaviour_node_pc":
+            parent = arguments.get("parent_node_name", "")
+            if parent and s["created_node_pcs"] and parent not in s["created_node_pcs"]:
+                return (
+                    f"PREREQUISITE NOT MET: Parent Node PC '{parent}' was not created in this session. "
+                    f"Call create_node_pc(name='{parent}') before adding a Behaviour PC inside it."
+                )
+
+        if tool_name == "deploy_behavior_pc":
+            bp = arguments.get("behavior_pc_name", "")
+            np = arguments.get("node_pc_name", "")
+            # Block if already deployed — Capella allows only one deployment per Behaviour PC
+            if bp and bp in s["deployed_behaviour_pcs"]:
+                return (
+                    f"PREREQUISITE NOT MET: Behaviour PC '{bp}' was already deployed in this session. "
+                    f"Each Behaviour PC must be deployed exactly once. "
+                    f"Create a separate Behaviour PC instance if you need it on multiple nodes."
+                )
+            if bp and s["created_behaviour_pcs"] and bp not in s["created_behaviour_pcs"]:
+                return (
+                    f"PREREQUISITE NOT MET: Behaviour PC '{bp}' was not created in this session. "
+                    f"Call create_behaviour_node_pc(name='{bp}') before deploying it."
+                )
+            if np and s["created_node_pcs"] and np not in s["created_node_pcs"]:
+                return (
+                    f"PREREQUISITE NOT MET: Node PC '{np}' was not created in this session. "
+                    f"Call create_node_pc(name='{np}') before deploying onto it."
+                )
+
+        if tool_name == "create_physical_component":
+            if s["pa_work_started"] or s["pa_actors_transitioned"]:
+                return (
+                    "PREREQUISITE NOT MET: Do NOT use create_physical_component for hardware nodes. "
+                    "Use create_node_pc for hardware infrastructure (towers, servers, nodes) "
+                    "and create_behaviour_node_pc for software inside a node. "
+                    "Using create_physical_component here causes duplicate port name conflicts in Capella."
+                )
+
+        if tool_name == "create_pab_diagram":
+            if not s["pa_work_started"]:
+                return (
+                    "PREREQUISITE NOT MET: No Physical Architecture elements created yet. "
+                    "Create Node PCs, deploy Behaviour PCs onto them, and create physical links "
+                    "BEFORE creating the PAB diagram."
+                )
+            if not s["pa_links_created"]:
+                return (
+                    "PREREQUISITE NOT MET: No physical links created yet. "
+                    "Call create_physical_link to connect your Node PCs "
+                    "BEFORE creating the PAB diagram."
+                )
+            undeployed = s["created_behaviour_pcs"] - s["deployed_behaviour_pcs"]
+            if undeployed:
+                names = "', '".join(sorted(undeployed))
+                return (
+                    f"PREREQUISITE NOT MET: The following Behaviour PCs were created but not deployed: "
+                    f"['{names}']. "
+                    f"Call deploy_behavior_pc for each before creating the PAB diagram."
+                )
+
+        return None  # All prerequisites satisfied
+
+    # ── APPROACH C: NEXT STEP HINTS ───────────────────────────────────────────
+
+    def _next_step_hint(self, tool_name: str, arguments: dict) -> str:
+        """
+        Returns a ⟶ NEXT STEP hint appended to SUCCESS responses.
+        Tells the LLM exactly what to call next in the ARCADIA pipeline.
+        """
+        name = arguments.get("name", "")
+
+        # ── SA LAYER ──────────────────────────────────────────────────────────
+        if tool_name == "setup_sa_layer":
+            return (
+                "\n\u27b6 NEXT: SA actors and functions are set up. "
+                "Now create functional exchanges between system functions with create_functional_exchange "
+                "for each interaction, then call create_sab_diagram when all exchanges are done."
+            )
+
+        if tool_name == "create_system_actor":
+            return (f"\n⟶ NEXT: Create all system functions with create_system_function, "
+                    f"then allocate each with allocate_system_function.")
+
+        if tool_name == "create_system_function":
+            comp = "System"  # default SA target
+            return (f"\n⟶ NEXT REQUIRED: allocate_system_function("
+                    f"function_name='{name}', component_name='{comp}')")
+
+        if tool_name == "allocate_system_function":
+            unallocated = self._session["created_system_functions"] - self._session["allocated_system_functions"]
+            if unallocated:
+                remaining = "', '".join(sorted(unallocated))
+                return (f"\n\u27b6 NEXT REQUIRED: Allocate remaining functions: ['{remaining}']. "
+                        f"Call allocate_system_function for each.")
+            return ("\n\u27b6 NEXT: All functions allocated. "
+                    "Now create functional exchanges between system functions with create_functional_exchange, "
+                    "then call create_sab_diagram when all exchanges are done.")
+
+        if tool_name == "create_functional_exchange":
+            return ("\n\u27b6 NEXT: Create more functional exchanges if needed, "
+                    "then call create_sab_diagram when all interactions are complete.")
+
+        if tool_name == "create_sab_diagram":
+            return "\n⟶ NEXT: SA layer complete. Start LA layer with transition_entire_layer(direction='SA_TO_LA')."
+
+        # ── LA LAYER ──────────────────────────────────────────────────────────
+        if tool_name == "transition_entire_layer":
+            direction = arguments.get("direction", "")
+            if "SA_TO_LA" in direction or "sa_to_la" in direction.lower():
+                return ("\n⟶ NEXT: Create logical components with create_logical_component, "
+                        "then allocate functions to each with allocate_logical_function.")
+            if "LA_TO_PA" in direction or "la_to_pa" in direction.lower():
+                return ("\n⟶ NEXT: Transition logical actors with transition_logical_actor_to_physical, "
+                        "then create Node PCs with create_node_pc.")
+
+        if tool_name == "create_logical_component":
+            return (f"\n⟶ NEXT REQUIRED: allocate_logical_function("
+                    f"function_name='<logical_function_name>', component_name='{name}')")
+
+        if tool_name == "allocate_logical_function":
+            # Show which components still have zero allocations (correct namespace: both are component names)
+            unallocated_comps = self._session["created_logical_components"] - self._session["la_components_with_allocations"]
+            if unallocated_comps:
+                remaining = "', '".join(sorted(unallocated_comps))
+                return (f"\n\u27b6 NEXT: These components still have no allocations: ['{remaining}']. "
+                        f"Call allocate_logical_function for each.")
+            return ("\n\u27b6 NEXT: All components have allocations. "
+                    "Now create component exchanges with create_component_exchange, "
+                    "then call create_lab_diagram when all exchanges are done.")
+
+        if tool_name == "create_component_exchange":
+            return ("\n\u27b6 NEXT: Create more component exchanges if needed, "
+                    "then call create_lab_diagram when all component interactions are complete.")
+
+        if tool_name == "create_lab_diagram":
+            return "\n⟶ NEXT: LA layer complete. Start PA layer with transition_entire_layer(direction='LA_TO_PA')."
+
+        # ── PA LAYER ──────────────────────────────────────────────────────────
+        if tool_name == "transition_logical_actor_to_physical":
+            return ("\n⟶ NEXT: Create hardware nodes with create_node_pc, "
+                    "then deploy your transitioned Behaviour PCs onto them with deploy_behavior_pc.")
+
+        if tool_name == "create_node_pc":
+            return (f"\n⟶ NEXT: If you have more hardware nodes, call create_node_pc again. "
+                    f"If all nodes are created, call deploy_behavior_pc to deploy your Behavior PCs onto them.")
+
+        if tool_name == "create_behaviour_node_pc":
+            parent = arguments.get("parent_node_name", "<node_pc_name>")
+            return (f"\n⟶ NEXT REQUIRED: deploy_behavior_pc("
+                    f"behavior_pc_name='{name}', node_pc_name='{parent}')")
+
+        if tool_name == "deploy_behavior_pc":
+            undeployed = self._session["created_behaviour_pcs"] - self._session["deployed_behaviour_pcs"]
+            if undeployed:
+                remaining = "', '".join(sorted(undeployed))
+                return f"\n⟶ NEXT: Deploy remaining Behaviour PCs: ['{remaining}']."
+            return "\n⟶ NEXT: All deployed. Create links with create_physical_link, then create_pab_diagram."
+
+        if tool_name == "create_physical_link":
+            return ("\n⟶ NEXT: Create more physical links if needed, "
+                    "then call create_pab_diagram when all hardware connections are complete.")
+
+        if tool_name == "create_pab_diagram":
+            return ("\n⟶ NEXT: PA layer complete. Call refresh_diagram to finalize the PAB view "
+                    "and make all deployed components visible.")
+
+        if tool_name == "refresh_diagram":
+            return "\n⟶ NEXT: Architecture is complete. All three ARCADIA layers (SA → LA → PA) are done."
+
+        return ""  # No hint for general/cross-layer tools
+
     # ── PUBLIC ENTRY POINT ────────────────────────────────────────────────────
 
     async def execute_request(self, tool_name: str, arguments: dict) -> str:
         """
-        Central entry point.  Returns a plain string consumed by mcp_server.py.
-        All routing decisions are made here — the LLM never needs to think about
-        which execution path is optimal.
+        Central entry point. Returns a plain string consumed by mcp_server.py.
         """
 
+        # ── BATCH LIFECYCLE INTERCEPTION ──────────────────────────────────────
+        if tool_name == "begin_batch":
+            return self._begin_accumulation()
+
+        if tool_name == "end_batch":
+            skip = arguments.get("skip_refresh", False)
+            return await self._flush_accumulation(skip_refresh=skip)
+
+        if tool_name == "force_end_batch":
+            return self._force_clear_accumulation()
+
+        # ── SESSION RESET (create_project / open_session) ─────────────────────
+        if tool_name in ("create_project", "open_session"):
+            self._reset_session()
+
+        # ── ACCUMULATION MODE ─────────────────────────────────────────────────
+        if self._accumulating:
+            self._op_buffer.append({"tool": tool_name, "args": arguments})
+            print(f"[CONTROL LAYER] 📦 Buffered ({len(self._op_buffer)}): '{tool_name}'", file=sys.stderr)
+            return (f"BUFFERED [step {len(self._op_buffer)}]: "
+                    f"'{tool_name}' queued. Call end_batch to execute all buffered ops.")
+
+        # ── APPROACH C: PREREQUISITE GUARD (atomic calls only) ────────────────
+        prereq_error = self._check_prerequisites(tool_name, arguments)
+        if prereq_error:
+            print(f"[CONTROL LAYER] 🚫 Prerequisite guard blocked: '{tool_name}'", file=sys.stderr)
+            return prereq_error
+
         # ── NORMAL PIPELINE ───────────────────────────────────────────────────
-        return await self._run_pipeline(tool_name, arguments)
+        result = await self._run_pipeline(tool_name, arguments)
+
+        # ── APPROACH C: UPDATE SESSION STATE + APPEND NEXT-STEP HINT ─────────
+        self._update_session(tool_name, arguments, result)
+
+        # Never append hints to error results — it's misleading
+        if (result.startswith("TRANSACTION FAILED") or result.startswith("EXECUTION ERROR")
+                or result.startswith("PLANNING ERROR") or result.startswith("SYSTEM ERROR")
+                or result.startswith("PREREQUISITE NOT MET")):
+            return result
+
+        hint = self._next_step_hint(tool_name, arguments)
+        if not hint:
+            return result
+
+        # Safely inject hint into JSON results (Scenario A/B in mcp_server.py)
+        if result.startswith("{") and "\"result\":" in result:
+            import json
+            try:
+                data = json.loads(result)
+                if isinstance(data, dict) and "result" in data:
+                    data["result"] = str(data["result"]) + hint
+                    return json.dumps(data)
+            except:
+                pass
+        
+        if result.startswith("["):
+            import json
+            try:
+                data = json.loads(result)
+                if isinstance(data, list) and len(data) > 0:
+                    last = data[-1]
+                    if isinstance(last, dict) and "result" in last:
+                        last["result"] = str(last["result"]) + hint
+                        return json.dumps(data)
+            except:
+                pass
+
+        return result + hint
+
+
+    # ── ACCUMULATION HELPERS ──────────────────────────────────────────────────
+
+    def _begin_accumulation(self) -> str:
+        if self._accumulating:
+            return ("WARNING: Already in accumulation mode. "
+                    "Call end_batch or force_end_batch before starting a new batch.")
+        self._accumulating = True
+        self._op_buffer = []
+        print("[CONTROL LAYER] 📦 Accumulation mode STARTED — "
+              "ops will be buffered and executed atomically on end_batch.", file=sys.stderr)
+        return ("BATCH_STARTED: Accumulation mode active. "
+                "All subsequent tool calls will be buffered until end_batch is called. "
+                "They will then be sent as a single optimised execute_batch transaction.")
+
+    async def _flush_accumulation(self, skip_refresh: bool = False) -> str:
+        if not self._accumulating:
+            return "WARNING: end_batch called but no batch was started. Nothing to flush."
+
+        ops = self._op_buffer.copy()
+        self._accumulating = False
+        self._op_buffer.clear()
+
+        if not ops:
+            return "BATCH_COMPLETED: Batch ended but no operations were buffered."
+
+        print(f"[CONTROL LAYER] 🚀 Flushing {len(ops)} buffered ops "
+              f"as a single validated execute_batch call (skip_refresh={skip_refresh})", file=sys.stderr)
+
+        return await self._run_pipeline(
+            "execute_batch",
+            {"commands": ops, "skip_refresh": skip_refresh}
+        )
+
+    def _force_clear_accumulation(self) -> str:
+        """
+        Emergency recovery. Discards buffered ops and resets state.
+        Also calls Java forceEndBatch() in case Java is stuck in batch mode.
+        """
+        discarded = len(self._op_buffer)
+        self._accumulating = False
+        self._op_buffer.clear()
+        print("[CONTROL LAYER] ⚠️  force_end_batch: accumulation state cleared.", file=sys.stderr)
+        try:
+            result = str(self.executor.hands.forceEndBatch())
+            return (f"FORCE_BATCH_CLEARED: {discarded} buffered op(s) discarded (not executed). "
+                    f"Java batch state reset: {result}")
+        except Exception as exc:
+            return (f"FORCE_BATCH_CLEARED: {discarded} buffered op(s) discarded. "
+                    f"Java forceEndBatch call failed: {exc}")
 
     # ── PIPELINE ──────────────────────────────────────────────────────────────
 
     async def _run_pipeline(self, tool_name: str, arguments: dict) -> str:
         """
         Full deterministic 4-stage pipeline.
-        Used both for normal calls and for flushed accumulation batches.
+        Used for both normal atomic calls and flushed accumulation batches.
         """
 
         # STAGE 1: Analyze

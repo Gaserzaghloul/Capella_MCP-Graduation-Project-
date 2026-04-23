@@ -108,16 +108,7 @@ async def list_tools() -> list[Tool]:
                 }
             }
         ),
-        Tool(
-            name="create_physical_component",
-            description="Create a new physical component in the active Capella model (PAB layer).",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string", "description": "[REQUIRED] Name of the new physical component"}
-                }
-            }
-        ),
+
         Tool(
             name="create_physical_actor",
             description="Create a proper Physical Actor in PA, optionally realize a Logical Actor.",
@@ -176,7 +167,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="create_behaviour_node_pc",
-            description="Create a new Behaviour Node PC inside an existing Node PC.",
+            description="Create a new Behaviour Node PC. [WARNING] Do NOT use this if you ran transition_entire_layer(LA_TO_PA). Transitioning brings your Logical Components down as Behaviour PCs automatically. Instead of creating new ones here, use deploy_behavior_pc with the names of your translated Logical Components.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -385,7 +376,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="deploy_behavior_pc",
-            description="Deploy a Behavior PC (software) onto a Node PC (hardware).",
+            description="Deploy a Behavior PC (software) onto a Node PC (hardware). If you used transition_entire_layer(LA_TO_PA), your Logical Components were translated into Behavior PCs. Use those exact names here.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -461,19 +452,7 @@ async def list_tools() -> list[Tool]:
                 "required": ["function_name", "component_name"]
             }
         ),
-        Tool(
-            name="create_pa_hardware_module",
-            description="[WORKFLOW] Create Node PC + deploy Behaviour PC in one call.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "diagram_name": {"type": "string", "description": "[REQUIRED] PAB diagram name"},
-                    "node_name": {"type": "string", "description": "[REQUIRED] Node PC name"},
-                    "behaviour_name": {"type": "string", "description": "[REQUIRED] Behaviour PC name"},
-                    "parent_node_name": {"type": "string", "description": "Optional parent Node"}
-                }
-            }
-        ),
+
         Tool(
             name="setup_sa_layer",
             description="[WORKFLOW] Setup multiple actors and functions in 1 round-trip.",

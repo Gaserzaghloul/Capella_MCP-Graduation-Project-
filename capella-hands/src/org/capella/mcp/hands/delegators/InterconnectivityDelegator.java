@@ -330,12 +330,12 @@ public class InterconnectivityDelegator {
                                     // Create PhysicalPorts (implement AbstractPhysicalLinkEnd)
                                     org.polarsys.capella.core.data.cs.PhysicalPort srcPort = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
                                             .createPhysicalPort();
-                                    srcPort.setName("port_out_" + sourceNodeName);
+                                    srcPort.setName("port_out_" + sourceNodeName + "_" + java.util.UUID.randomUUID().toString().substring(0, 5));
                                     srcNode.getOwnedFeatures().add(srcPort);
 
                                     org.polarsys.capella.core.data.cs.PhysicalPort tgtPort = org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE
                                             .createPhysicalPort();
-                                    tgtPort.setName("port_in_" + targetNodeName);
+                                    tgtPort.setName("port_in_" + targetNodeName + "_" + java.util.UUID.randomUUID().toString().substring(0, 5));
                                     tgtNode.getOwnedFeatures().add(tgtPort);
 
                                     // Create the PhysicalLink (In Capella 6, PhysicalLink is in CS)

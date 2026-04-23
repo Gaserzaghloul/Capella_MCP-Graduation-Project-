@@ -212,20 +212,6 @@ async def test_create_and_allocate_physical_function(mock_capella_hands):
     assert "SUCCESS" in result[0].text
     mock_capella_hands.createAndAllocatePhysicalFunction.assert_called_once_with("MyFunc", "MyComp")
 
-@pytest.mark.asyncio
-async def test_create_pa_hardware_module(mock_capella_hands):
-    """Test the workflow tool for creating a hardware module"""
-    args = {
-        "diagram_name": "MyPAB",
-        "node_name": "MyNode",
-        "behaviour_name": "MySW",
-        "parent_node_name": "Parent"
-    }
-    result = await call_tool("create_pa_hardware_module", args)
-    
-    assert "SUCCESS" in result[0].text
-    mock_capella_hands.createPaHardwareModule.assert_called_once_with("MyPAB", "MyNode", "MySW", "Parent")
-
 # ── PHASE 2: BATCHING & CONTROL LAYER ACCUMULATION ─────────────────────────
 
 @pytest.mark.asyncio
