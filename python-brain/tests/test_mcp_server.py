@@ -36,6 +36,7 @@ def mock_capella_hands():
         mock_hands.createComponentExchange.return_value = "SUCCESS: Created ComponentExchange 'user input path' from 'Homeowner' to 'System'."
         mock_hands.createPhysicalLink.return_value = "SUCCESS: Created PhysicalLink 'CAN Bus' from 'ECU Main Board' to 'Sensor Node'."
         mock_hands.transitionEntireLayer.return_value = "SUCCESS: Transitioned 3 elements from System Analysis to Logical Architecture."
+        mock_hands.transitionLogicalActorToPhysical.return_value = "SUCCESS: Transitioned Actor to Physical."
         mock_hands.allocateFunctionalExchangeToComponentExchange.return_value = "SUCCESS: Allocated FunctionalExchange 'user target obj' to ComponentExchange 'user input path'."
         mock_hands.deployBehaviorPcToNodePc.return_value = "SUCCESS: Deployed Behavior PC 'ThermostatCtrl_SW' onto Node PC 'ECU Main Board'."
         mock_hands.createAndAllocatePhysicalFunction.return_value = "SUCCESS: Created Physical Function 'MyFunc' and allocated to 'MyComp'."
