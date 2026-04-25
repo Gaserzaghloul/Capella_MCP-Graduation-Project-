@@ -14,19 +14,28 @@ import java.util.List;
 
 /**
  * Headless access to Capella's native EMF validation engine.
+ * Returns structured JSON so the Validation Dashboard can parse it directly.
  * Requires: org.eclipse.emf.validation in MANIFEST.MF Require-Bundle.
  */
 public class ValidationDelegator {
 
+    private static class Issue {
+        final String severity; // "ERROR" or "WARN"
+        final String message;
+        Issue(String severity, String message) {
+            this.severity = severity;
+            this.message  = message;
+        }
+    }
+
     public String validateModel() {
         try {
             Session session = SessionHelper.getActiveSession();
-            if (session == null) return "ERROR: No active session.";
+            if (session == null) return errorJson("No active session.");
 
             EObject project = ModelHelper.findProject(session);
-            if (project == null) return "ERROR: Capella Project root not found.";
+            if (project == null) return errorJson("Capella Project root not found.");
 
-            // Direct API access — no reflection needed now that bundle is declared
             IBatchValidator validator = ModelValidationService.getInstance()
                     .newValidator(EvaluationMode.BATCH);
             validator.setIncludeLiveConstraints(true);
@@ -34,33 +43,62 @@ public class ValidationDelegator {
             IStatus status = validator.validate(project);
 
             if (status.isOK()) {
-                return "SUCCESS: Model is valid. No issues found.";
+                return "{\"status\":\"OK\",\"total\":0,\"errors\":0,\"warnings\":0,\"issues\":[]}";
             }
 
-            // Collect issues — cap at 20 to avoid LLM context overflow
-            List<String> issues = new ArrayList<>();
+            // Collect up to 20 leaf issues
+            List<Issue> issues = new ArrayList<>();
             collectIssues(status, issues, 20);
-            int total = countTotalIssues(status);
+
+            int errorCount = 0, warnCount = 0;
+            for (Issue i : issues) {
+                if ("ERROR".equals(i.severity)) errorCount++;
+                else warnCount++;
+            }
+            int totalCount = countTotalIssues(status);
+
+            // Build issues JSON array
+            StringBuilder arr = new StringBuilder("[");
+            for (int i = 0; i < issues.size(); i++) {
+                if (i > 0) arr.append(",");
+                arr.append("{\"severity\":\"").append(issues.get(i).severity)
+                   .append("\",\"message\":\"").append(escapeJson(issues.get(i).message))
+                   .append("\"}");
+            }
+            arr.append("]");
 
             return String.format(
-                "VALIDATION COMPLETE: %d issue(s) found.\n- %s",
-                total, String.join("\n- ", issues)
+                "{\"status\":\"ISSUES_FOUND\",\"total\":%d,\"errors\":%d,\"warnings\":%d,\"issues\":%s}",
+                totalCount, errorCount, warnCount, arr
             );
 
         } catch (Exception e) {
-            return "ERROR: Validation failed: " + e.getMessage();
+            return errorJson("Validation failed: " + escapeJson(e.getMessage()));
         }
     }
 
-    private void collectIssues(IStatus status, List<String> issues, int limit) {
+    private String errorJson(String message) {
+        return "{\"status\":\"ERROR\",\"total\":0,\"errors\":0,\"warnings\":0,\"message\":\""
+                + escapeJson(message) + "\",\"issues\":[]}";
+    }
+
+    private String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "")
+                .replace("\n", "\\n");
+    }
+
+    private void collectIssues(IStatus status, List<Issue> issues, int limit) {
         if (issues.size() >= limit) return;
 
         if (!status.isMultiStatus()
                 && status.getMessage() != null
                 && !status.getMessage().isEmpty()
                 && (status.getSeverity() == IStatus.ERROR || status.getSeverity() == IStatus.WARNING)) {
-            String sev = (status.getSeverity() == IStatus.ERROR) ? "[ERROR]" : "[WARN]";
-            issues.add(sev + " " + status.getMessage());
+            String sev = (status.getSeverity() == IStatus.ERROR) ? "ERROR" : "WARN";
+            issues.add(new Issue(sev, status.getMessage()));
         }
 
         for (IStatus child : status.getChildren()) {
@@ -71,9 +109,7 @@ public class ValidationDelegator {
     private int countTotalIssues(IStatus status) {
         if (status.isMultiStatus()) {
             int count = 0;
-            for (IStatus child : status.getChildren()) {
-                count += countTotalIssues(child);
-            }
+            for (IStatus child : status.getChildren()) count += countTotalIssues(child);
             return count;
         }
         return (status.getSeverity() == IStatus.ERROR || status.getSeverity() == IStatus.WARNING) ? 1 : 0;

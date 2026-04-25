@@ -33,6 +33,15 @@ except ImportError:
             return _dummy
     tracker = DummyTracker()
 
+# Optional: Validation Dashboard DB (writes history for every validate_model call)
+try:
+    sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "validation_dashboard")))
+    from db import init_db as _init_val_db, insert_run as _insert_val_run
+    _init_val_db()
+    _validation_db_ok = True
+except Exception:
+    _validation_db_ok = False
+
 # Force UTF-8 output encoding on Windows (PowerShell defaults to cp1252/cp1256
 # which cannot encode emoji characters returned by Capella Java methods).
 if hasattr(sys.stdout, "reconfigure"):
@@ -518,6 +527,24 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             res_msg = data.get("result", "")
             status = "ERROR" if res_msg.startswith("ERROR") else "SUCCESS"
             tracker.log_tool_execution(name, total_ms, data, status, res_msg)
+
+            # Write to Validation Dashboard DB when validate_model succeeds
+            if name == "validate_model" and _validation_db_ok and status == "SUCCESS":
+                try:
+                    from datetime import datetime
+                    v = json.loads(res_msg)
+                    _insert_val_run(
+                        timestamp   = datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        status      = v.get("status", "UNKNOWN"),
+                        total       = v.get("total", 0),
+                        errors      = v.get("errors", 0),
+                        warnings    = v.get("warnings", 0),
+                        issues_json = v.get("issues", []),
+                        source      = "mcp",
+                    )
+                except Exception:
+                    pass  # Never let DB write break the MCP response
+
             return [TextContent(type="text", text=res_msg)]
 
         # Scenario C: Plain text (Buffered or Special tools)
