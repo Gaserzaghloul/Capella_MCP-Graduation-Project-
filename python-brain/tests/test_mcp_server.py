@@ -169,6 +169,58 @@ async def test_create_physical_link(mock_capella_hands):
     )
 
 @pytest.mark.asyncio
+async def test_create_pab_diagram(mock_capella_hands):
+    """Test creating a Physical Architecture Blank diagram"""
+    # Satisfy prerequisites: 
+    # 1. Transition actors
+    await call_tool("transition_logical_actor_to_physical", {"name": "TestActor"})
+    # 2. Create nodes (sets pa_work_started)
+    await call_tool("create_node_pc", {"diagram_name": "My PAB", "name": "Node1"})
+    # 3. Create links (sets pa_links_created)
+    await call_tool("create_physical_link", {"source_node_name": "Node1", "target_node_name": "Node2", "name": "Link1"})
+    
+    args = {
+        "name": "My PAB",
+        "target_node_names": "Node1,Node2"
+    }
+    result = await call_tool("create_pab_diagram", args)
+    
+    assert "SUCCESS" in result[0].text
+    mock_capella_hands.createPhysicalArchitectureBlank.assert_called_once_with("My PAB", "Node1,Node2")
+
+@pytest.mark.asyncio
+async def test_pa_guard_undeployed_components(mock_capella_hands):
+    """Test that PA link and diagram creation fails if components are transitioned but not deployed"""
+    # 1. Create a logical component
+    await call_tool("create_logical_component", {"name": "EngineControl"})
+    
+    # 2. Transition LA to PA (this should trigger the tracker to record 'EngineControl' as a Behaviour PC)
+    await call_tool("transition_entire_layer", {"direction": "LA_TO_PA"})
+    
+    # 3. Transition actors and create nodes to satisfy other prerequisites
+    await call_tool("transition_logical_actor_to_physical", {"name": "Driver"})
+    await call_tool("create_node_pc", {"diagram_name": "PAB", "name": "ECU"})
+    
+    # 4. Attempt to create a physical link - SHOULD FAIL because EngineControl is undeployed
+    link_args = {"source_node_name": "ECU", "target_node_name": "Sensor", "name": "Bus"}
+    link_result = await call_tool("create_physical_link", link_args)
+    assert "PREREQUISITE NOT MET" in link_result[0].text
+    assert "EngineControl" in link_result[0].text
+    
+    # 5. Attempt to create PAB diagram - SHOULD FAIL for same reason
+    pab_args = {"name": "Fail PAB"}
+    pab_result = await call_tool("create_pab_diagram", pab_args)
+    assert "PREREQUISITE NOT MET" in pab_result[0].text
+    assert "EngineControl" in pab_result[0].text
+    
+    # 6. Deploy the component
+    await call_tool("deploy_behavior_pc", {"behavior_pc_name": "EngineControl", "node_pc_name": "ECU"})
+    
+    # 7. Now link creation should pass (since EngineControl is no longer undeployed)
+    link_result_ok = await call_tool("create_physical_link", link_args)
+    assert "SUCCESS" in link_result_ok[0].text
+
+@pytest.mark.asyncio
 async def test_transition_entire_layer_sa_to_la(mock_capella_hands):
     """Test bulk transition from SA to LA"""
     args = {"direction": "SA_TO_LA"}
