@@ -110,6 +110,11 @@ class ControlLayerEngine:
         if tool_name == "deploy_behavior_pc":
             bp = arguments.get("behavior_pc_name", "")
             if bp: self._session["deployed_behaviour_pcs"].add(bp)
+        if tool_name == "transition_entire_layer":
+            direction = arguments.get("direction", "")
+            if "LA_TO_PA" in direction or "la_to_pa" in direction.lower():
+                # When transitioning LA to PA, all Logical Components become Behaviour PCs
+                self._session["created_behaviour_pcs"].update(self._session["created_logical_components"])
 
     # ── APPROACH C: PREREQUISITE GUARD ────────────────────────────────────────
 
@@ -212,6 +217,17 @@ class ControlLayerEngine:
                     "Use create_node_pc for hardware infrastructure (towers, servers, nodes) "
                     "and create_behaviour_node_pc for software inside a node. "
                     "Using create_physical_component here causes duplicate port name conflicts in Capella."
+                )
+
+        if tool_name == "create_physical_link":
+            undeployed = s["created_behaviour_pcs"] - s["deployed_behaviour_pcs"]
+            if undeployed:
+                names = "', '".join(sorted(undeployed))
+                return (
+                    f"PREREQUISITE NOT MET: Cannot create physical links yet. "
+                    f"You must deploy all software components onto hardware nodes first. "
+                    f"The following Behaviour PCs are not deployed: ['{names}']. "
+                    f"Call deploy_behavior_pc for each BEFORE creating physical links."
                 )
 
         if tool_name == "create_pab_diagram":
