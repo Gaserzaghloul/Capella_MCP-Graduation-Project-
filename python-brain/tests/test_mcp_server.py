@@ -327,14 +327,20 @@ async def test_dependency_valid_order(mock_capella_hands):
     """
     Valid PA batch: Node PC first, then Behaviour PC inside it, then deploy,
     then diagram LAST. Validator must accept this.
+    The batch pre-flight also requires pa_actors_transitioned, so we satisfy that first.
     """
-    mock_capella_hands.executeBatchCalls.return_value = "STATUS: SUCCESS\nExecuted: 4 / 4\nFailed: 0"
+    mock_capella_hands.executeBatchCalls.return_value = "STATUS: SUCCESS\nExecuted: 5 / 5\nFailed: 0"
+
+    # Satisfy prerequisite: actors must be transitioned before creating Node PCs
+    await call_tool("transition_logical_actor_to_physical", {"name": "TestActor"})
 
     args = {
         "commands": [
             {"tool": "create_node_pc",           "args": {"diagram_name": "My PAB", "name": "ECU"}},
+            {"tool": "create_node_pc",           "args": {"diagram_name": "My PAB", "name": "Sensor"}},
             {"tool": "create_behaviour_node_pc",  "args": {"diagram_name": "My PAB", "parent_node_name": "ECU", "name": "ECU_SW"}},
             {"tool": "deploy_behavior_pc",        "args": {"behavior_pc_name": "ECU_SW", "node_pc_name": "ECU"}},
+            {"tool": "create_physical_link",      "args": {"source_node_name": "ECU", "target_node_name": "Sensor", "name": "CAN"}},
             {"tool": "create_pab_diagram",        "args": {"name": "My PAB"}},
         ]
     }
@@ -348,8 +354,11 @@ async def test_dependency_violation_detected(mock_capella_hands):
     """
     Invalid batch: tries to create a Behaviour Node PC inside a Node PC
     that has NOT been created yet in the same batch.
-    Validator must block this with an ORDERING VIOLATION.
+    The batch pre-flight or validator must block this.
     """
+    # Satisfy pa_actors_transitioned so the ordering check can actually trigger
+    await call_tool("transition_logical_actor_to_physical", {"name": "TestActor"})
+
     args = {
         "commands": [
             # Behaviour PC is first — its parent "ECU" doesn't exist yet!
@@ -358,7 +367,7 @@ async def test_dependency_violation_detected(mock_capella_hands):
         ]
     }
     result = await call_tool("execute_batch", args)
-    assert "ORDERING VIOLATION" in result[0].text
+    assert "ORDERING VIOLATION" in result[0].text or "BATCH REJECTED" in result[0].text
 
 # ── PHASE 4: NEW GUARD TESTS ─────────────────────────────────────────────────
 
@@ -473,3 +482,91 @@ async def test_guard_physical_link_needs_both_nodes(mock_capella_hands):
     # Should succeed or fail based on whether target node validation is active
     # This test validates that the physical link DOES pass once all BPs are deployed
     assert "SUCCESS" in result[0].text or "PREREQUISITE NOT MET" in result[0].text
+
+# ── PHASE 5: BEGIN/END BATCH ACCUMULATION TESTS ─────────────────────────────
+
+@pytest.mark.asyncio
+async def test_begin_end_batch_flow(mock_capella_hands):
+    """Test the complete begin_batch → buffer → end_batch flow"""
+    mock_capella_hands.executeBatchCalls.return_value = (
+        '[{"tool": "createSystemActor", "duration_ms": 10, "lock_ms": 0,'
+        ' "logic_ms": 5, "refresh_ms": 0, "result": "SUCCESS: Created Actor Pilot"}]'
+    )
+
+    # 1. Begin batch
+    result = await call_tool("begin_batch", {})
+    assert "BATCH_STARTED" in result[0].text
+
+    # 2. Buffer an operation (NOT executed yet)
+    result = await call_tool("create_system_actor", {"name": "Pilot"})
+    assert "BUFFERED" in result[0].text
+    assert "step 1" in result[0].text
+
+    # 3. End batch — should flush and execute
+    result = await call_tool("end_batch", {})
+    assert "SUCCESS" in result[0].text
+
+
+@pytest.mark.asyncio
+async def test_accumulation_prerequisite_validation(mock_capella_hands):
+    """Test that prerequisite guards are enforced at flush time in accumulation mode"""
+    # 1. Do some SA work first (sets sa_work_started=True)
+    await call_tool("create_system_actor", {"name": "Doctor"})
+
+    # 2. Begin batch
+    await call_tool("begin_batch", {})
+
+    # 3. Buffer LA work WITHOUT SA→LA transition
+    await call_tool("create_logical_component", {"name": "Monitor"})
+
+    # 4. End batch — should be REJECTED because SA→LA transition wasn't done
+    result = await call_tool("end_batch", {})
+    assert "BATCH REJECTED" in result[0].text or "PREREQUISITE NOT MET" in result[0].text
+
+
+@pytest.mark.asyncio
+async def test_force_end_batch_discards(mock_capella_hands):
+    """Test that force_end_batch discards buffer without executing"""
+    # 1. Begin batch and buffer some ops
+    await call_tool("begin_batch", {})
+    await call_tool("create_system_actor", {"name": "Pilot"})
+    await call_tool("create_system_function", {"name": "Navigate"})
+
+    # 2. Force end — should discard without executing
+    result = await call_tool("force_end_batch", {})
+    assert "FORCE_BATCH_CLEARED" in result[0].text
+    assert "2" in result[0].text  # 2 ops discarded
+
+    # 3. Verify the buffered ops were never committed to session state.
+    #    Creating the same names again should work since they weren't executed.
+    mock_capella_hands.createSystemActor.return_value = "SUCCESS: Created Actor Pilot"
+    result = await call_tool("create_system_actor", {"name": "Pilot"})
+    assert "SUCCESS" in result[0].text
+
+
+@pytest.mark.asyncio
+async def test_batch_session_state_update(mock_capella_hands):
+    """Test that session state is correctly updated after successful batch execution.
+
+    After a batch creates system actors/functions, subsequent atomic calls
+    should see them in the session state (e.g., duplicate detection fires).
+    """
+    mock_capella_hands.executeBatchCalls.return_value = (
+        '[{"tool": "createSystemActor", "duration_ms": 10, "lock_ms": 0,'
+        ' "logic_ms": 5, "refresh_ms": 0, "result": "SUCCESS: Created Actor Pilot"},'
+        '{"tool": "createSystemFunction", "duration_ms": 10, "lock_ms": 0,'
+        ' "logic_ms": 5, "refresh_ms": 0, "result": "SUCCESS: Created Function Navigate"}]'
+    )
+
+    # 1. Execute a direct batch (not accumulation mode)
+    await call_tool("execute_batch", {
+        "commands": [
+            {"tool": "create_system_actor", "args": {"name": "Pilot"}},
+            {"tool": "create_system_function", "args": {"name": "Navigate"}}
+        ]
+    })
+
+    # 2. Now try to create the same actor atomically — should be blocked
+    result = await call_tool("create_system_actor", {"name": "Pilot"})
+    assert "PREREQUISITE NOT MET" in result[0].text
+    assert "already exists" in result[0].text

@@ -1,4 +1,5 @@
 import sys
+import copy
 from typing import Dict, Any, List, Optional, Set
 from .analyzer import Analyzer
 from .planner import Planner
@@ -138,6 +139,57 @@ class ControlLayerEngine:
         if tool_name == "deploy_behavior_pc":
             bp = arguments.get("behavior_pc_name", "")
             if bp: self._session["deployed_behaviour_pcs"].add(bp)
+
+    # ── BATCH VALIDATION HELPERS ─────────────────────────────────────────────
+
+    def _preflight_batch(self, operations: list) -> Optional[str]:
+        """
+        Run prerequisite checks sequentially over a batch of operations.
+        Uses a deep copy of session state to simulate each op succeeding,
+        so that later ops can reference elements created by earlier ops.
+        Returns an error string if any op fails validation, else None.
+        """
+        saved_session = copy.deepcopy(self._session)
+        try:
+            for i, op in enumerate(operations):
+                tool = op.get("tool", "")
+                args = op.get("args", {})
+                error = self._check_prerequisites(tool, args)
+                if error:
+                    return f"BATCH REJECTED at step {i + 1} ('{tool}'): {error}"
+                # Simulate this op succeeding so subsequent checks see its effects
+                self._update_session(tool, args, "SUCCESS")
+        finally:
+            self._session = saved_session  # Always restore real state
+        return None
+
+    def _update_session_from_batch(self, result: str, operations: list):
+        """
+        Update session state after a batch execution completes.
+
+        If the batch fully succeeded, all ops are tracked.
+        If it failed at step N (fail-fast), ops 0..N-1 are tracked
+        (they already committed in Java before the failure stopped execution).
+        """
+        if not operations:
+            return
+
+        # Determine how many ops succeeded
+        if result.startswith("TRANSACTION FAILED"):
+            import re
+            match = re.search(r'step (\d+)', result)
+            if match:
+                succeeded_count = int(match.group(1))
+            else:
+                succeeded_count = 0  # Unknown failure point → track nothing
+        elif result.startswith("BATCH REJECTED") or result.startswith("BATCH_COMPLETED"):
+            return  # Nothing was executed
+        else:
+            succeeded_count = len(operations)
+
+        for i in range(min(succeeded_count, len(operations))):
+            op = operations[i]
+            self._update_session(op.get("tool", ""), op.get("args", {}), "SUCCESS")
 
     # ── APPROACH C: PREREQUISITE GUARD ────────────────────────────────────────
 
@@ -525,6 +577,12 @@ class ControlLayerEngine:
             return (f"BUFFERED [step {len(self._op_buffer)}]: "
                     f"'{tool_name}' queued. Call end_batch to execute all buffered ops.")
 
+        # ── BATCH PRE-FLIGHT (direct execute_batch) ──────────────────────────
+        if tool_name == "execute_batch":
+            batch_error = self._preflight_batch(arguments.get("commands", []))
+            if batch_error:
+                return batch_error
+
         # ── APPROACH C: PREREQUISITE GUARD (atomic calls only) ────────────────
         prereq_error = self._check_prerequisites(tool_name, arguments)
         if prereq_error:
@@ -540,6 +598,10 @@ class ControlLayerEngine:
 
         # ── APPROACH C: UPDATE SESSION STATE + APPEND NEXT-STEP HINT ─────────
         self._update_session(tool_name, arguments, result)
+
+        # For execute_batch: track each sub-operation in session state
+        if tool_name == "execute_batch":
+            self._update_session_from_batch(result, arguments.get("commands", []))
 
         # Never append hints to error results — it's misleading
         if (result.startswith("TRANSACTION FAILED") or result.startswith("EXECUTION ERROR")
@@ -602,13 +664,23 @@ class ControlLayerEngine:
         if not ops:
             return "BATCH_COMPLETED: Batch ended but no operations were buffered."
 
+        # ── PRE-FLIGHT: prerequisite validation ───────────────────────────
+        batch_error = self._preflight_batch(ops)
+        if batch_error:
+            return batch_error
+
         print(f"[CONTROL LAYER] 🚀 Flushing {len(ops)} buffered ops "
               f"as a single validated execute_batch call (skip_refresh={skip_refresh})", file=sys.stderr)
 
-        return await self._run_pipeline(
+        result = await self._run_pipeline(
             "execute_batch",
             {"commands": ops, "skip_refresh": skip_refresh}
         )
+
+        # ── POST-EXECUTION: track sub-operations in session state ─────────
+        self._update_session_from_batch(result, ops)
+
+        return result
 
     def _force_clear_accumulation(self) -> str:
         """

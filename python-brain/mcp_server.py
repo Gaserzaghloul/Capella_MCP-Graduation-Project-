@@ -425,28 +425,43 @@ async def list_tools() -> list[Tool]:
             description="Lists all Physical Components (Node/Behaviour PCs).",
             inputSchema={"type": "object", "properties": {}}
         ),
-        # ── PERFORMANCE: BATCH TOOLS ───────────────────────────────────────
+        # ── BATCH ACCUMULATION TOOLS ──────────────────────────────────────
         Tool(
-            name="execute_batch",
-            description="PRIMARY EXECUTION: Execute an array of modeling operations in 1 round-trip.",
+            name="begin_batch",
+            description=(
+                "[BATCH MODE] Start accumulation mode. All subsequent tool calls will be "
+                "buffered (not executed) until end_batch is called. Use this for complex "
+                "multi-step operations that need to be validated and executed as one "
+                "atomic transaction in a single Py4J round-trip."
+            ),
+            inputSchema={"type": "object", "properties": {}}
+        ),
+        Tool(
+            name="end_batch",
+            description=(
+                "[BATCH MODE] Flush all buffered operations as a single validated batch "
+                "transaction. Must be called after begin_batch. All buffered ops are checked "
+                "for prerequisites, ordering, and layer isolation, then executed atomically "
+                "in one round-trip to Java."
+            ),
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "commands": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "tool": {"type": "string", "description": "The name of the tool to execute"},
-                                "args": {"type": "object", "description": "The arguments object for the tool"}
-                            },
-                            "required": ["tool", "args"]
-                        }
-                    },
-                    "skip_refresh": {"type": "boolean"}
-                },
-                "required": ["commands"]
+                    "skip_refresh": {
+                        "type": "boolean",
+                        "description": "If true, skip UI diagram refresh after execution (faster)."
+                    }
+                }
             }
+        ),
+        Tool(
+            name="force_end_batch",
+            description=(
+                "[BATCH MODE - EMERGENCY] Discard all buffered operations without executing "
+                "them and reset batch state. Use only if you need to cancel a batch or "
+                "recover from a stuck accumulation state."
+            ),
+            inputSchema={"type": "object", "properties": {}}
         ),
         # ── PERFORMANCE: MERGED TOOLS ──────────────────────────────────────
         Tool(

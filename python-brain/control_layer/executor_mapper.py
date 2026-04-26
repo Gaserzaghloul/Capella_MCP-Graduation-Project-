@@ -54,8 +54,6 @@ TOOL_TO_JAVA_METHOD = {
     "refresh_diagram": ("refreshDiagram", ["name"]),
     "validate_model": ("validateModel", []),
 
-    # Batch lifecycle tools (manual batch control — use execute_batch for full automation)
-    "begin_batch":     ("beginBatch",   []),
-    "end_batch":       ("endBatch",     ["skip_refresh"]),
-    "force_end_batch": ("forceEndBatch", []),
+    # NOTE: begin_batch, end_batch, force_end_batch are intercepted by the
+    # ControlLayerEngine BEFORE reaching the Executor. No Java mapping needed.
 }
