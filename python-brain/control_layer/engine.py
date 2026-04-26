@@ -51,30 +51,50 @@ class ControlLayerEngine:
 
     def _empty_session(self) -> Dict[str, Set[str]]:
         return {
-            "created_system_functions":    set(),
-            "created_system_actors":       set(),
-            "allocated_system_functions":  set(),
-            "sa_work_started":             False,
-            "sa_exchanges_created":         False,  # True once any create_functional_exchange succeeds
-            "created_logical_components":   set(),
+            # ── SA ──────────────────────────────────────────────────────────
+            "created_system_functions":      set(),
+            "created_system_actors":         set(),
+            "allocated_system_functions":    set(),
+            "sa_work_started":               False,
+            "sa_exchanges_created":          False,
+            # ── LA ──────────────────────────────────────────────────────────
+            "la_work_started":               False,   # True once SA→LA transition done
+            "created_logical_components":    set(),
             "la_components_with_allocations": set(),
-            "la_exchanges_created":         False,  # True once any create_component_exchange succeeds
-            "created_node_pcs":             set(),
-            "created_behaviour_pcs":        set(),
-            "deployed_behaviour_pcs":       set(),
-            "pa_work_started":              False,
-            "pa_actors_transitioned":       False,  # True once transition_logical_actor_to_physical called
-            "pa_links_created":             False,
+            "la_exchanges_created":          False,
+            # ── PA ──────────────────────────────────────────────────────────
+            "pa_work_started":               False,
+            "pa_actors_transitioned":        False,
+            "pa_links_created":              False,
+            "created_node_pcs":              set(),
+            "created_behaviour_pcs":         set(),
+            "deployed_behaviour_pcs":        set(),
+            # ── Safety counters (Medium Priority) ───────────────────────────
+            "tool_call_counts":              {},      # {tool_name: int} call frequency tracker
+            "consecutive_failures":          {},      # {tool_name: int} retry budget tracker
         }
 
     def _reset_session(self):
         self._session = self._empty_session()
         print("[CONTROL LAYER] 🔄 Session state reset.", file=sys.stderr)
 
+    def _track_call(self, tool_name: str, success: bool):
+        """Medium Priority: Track call frequency and failure streaks for budget enforcement."""
+        counts = self._session["tool_call_counts"]
+        counts[tool_name] = counts.get(tool_name, 0) + 1
+
+        failures = self._session["consecutive_failures"]
+        if success:
+            failures[tool_name] = 0   # reset streak on success
+        else:
+            failures[tool_name] = failures.get(tool_name, 0) + 1
+
     def _update_session(self, tool_name: str, arguments: dict, result: str):
         """Update session tracking after a SUCCESSFUL atomic tool execution."""
-        if "ERROR" in result or "FAILED" in result:
-            return  # Don't track failed operations
+        failed = "ERROR" in result or "FAILED" in result or "PREREQUISITE NOT MET" in result
+        self._track_call(tool_name, success=not failed)
+        if failed:
+            return  # Don't track failed operations as completed
         name = arguments.get("name", "")
         # ── SA tracking ───────────────────────────────────────────────────────
         if tool_name in ("create_system_actor", "create_system_function",
@@ -88,6 +108,16 @@ class ControlLayerEngine:
             fn = arguments.get("function_name", "")
             if fn: self._session["allocated_system_functions"].add(fn)
         # ── LA tracking ───────────────────────────────────────────────────────
+        if tool_name == "transition_entire_layer":
+            direction = arguments.get("direction", "")
+            if "SA_TO_LA" in direction or "sa_to_la" in direction.lower():
+                # SA→LA: unlock LA layer
+                self._session["la_work_started"] = True
+            if "LA_TO_PA" in direction or "la_to_pa" in direction.lower():
+                # LA→PA: all Logical Components automatically become Behaviour PCs
+                self._session["created_behaviour_pcs"].update(
+                    self._session["created_logical_components"]
+                )
         if tool_name == "create_component_exchange":
             self._session["la_exchanges_created"] = True
         if tool_name == "create_logical_component" and name: self._session["created_logical_components"].add(name)
@@ -95,8 +125,6 @@ class ControlLayerEngine:
             comp = arguments.get("component_name", "")
             if comp: self._session["la_components_with_allocations"].add(comp)
         # ── PA tracking ───────────────────────────────────────────────────────
-        # Note: create_physical_component is excluded — it creates BEHAVIOR PCs,
-        # not hardware nodes, and must NOT unlock the PAB prerequisite guard.
         if tool_name in ("create_node_pc", "create_behaviour_node_pc",
                          "deploy_behavior_pc", "create_pa_hardware_module",
                          "create_physical_link"):
@@ -110,11 +138,6 @@ class ControlLayerEngine:
         if tool_name == "deploy_behavior_pc":
             bp = arguments.get("behavior_pc_name", "")
             if bp: self._session["deployed_behaviour_pcs"].add(bp)
-        if tool_name == "transition_entire_layer":
-            direction = arguments.get("direction", "")
-            if "LA_TO_PA" in direction or "la_to_pa" in direction.lower():
-                # When transitioning LA to PA, all Logical Components become Behaviour PCs
-                self._session["created_behaviour_pcs"].update(self._session["created_logical_components"])
 
     # ── APPROACH C: PREREQUISITE GUARD ────────────────────────────────────────
 
@@ -122,10 +145,59 @@ class ControlLayerEngine:
         """
         Returns an error string if prerequisites are not met, else None.
         Only applied to atomic calls (not batches).
+
+        Priority order inside each guard:
+          1. Cross-layer integrity (are you in the right layer?)
+          2. Duplicate name detection
+          3. Specific name existence
+          4. Retry budget (has this tool failed too many times?)
+          5. Layer-specific ordering rules
         """
         s = self._session
+        name = arguments.get("name", "")
 
-        # ── SA LAYER ──────────────────────────────────────────────────────────
+        # ══ MEDIUM PRIORITY: Retry budget (3 consecutive failures = ABORT) ══════
+        failures = s["consecutive_failures"].get(tool_name, 0)
+        if failures >= 3:
+            return (
+                f"ABORT: '{tool_name}' has failed {failures} times in a row. "
+                f"Stop calling this tool. Re-evaluate your plan, check argument names, "
+                f"and ensure all prerequisites are satisfied before trying again."
+            )
+
+        # ══ MEDIUM PRIORITY: Tool call limits (prevent infinite loops) ══════════
+        MAX_CALLS = {
+            "create_node_pc": 25,
+            "create_behaviour_node_pc": 25,
+            "create_physical_link": 40,
+            "create_logical_component": 25,
+            "create_system_function": 25,
+            "deploy_behavior_pc": 25,
+        }
+        if tool_name in MAX_CALLS:
+            call_count = s["tool_call_counts"].get(tool_name, 0)
+            limit = MAX_CALLS[tool_name]
+            if call_count >= limit:
+                return (
+                    f"ABORT: '{tool_name}' has been called {call_count} times, "
+                    f"which exceeds the safety limit of {limit}. "
+                    f"This likely indicates a planning loop. Stop and re-evaluate your architecture."
+                )
+
+        # ══ SA LAYER ════════════════════════════════════════════════════════════
+
+        # High Priority: Duplicate SA names
+        if tool_name == "create_system_function" and name and name in s["created_system_functions"]:
+            return (
+                f"PREREQUISITE NOT MET: System function '{name}' already exists in this session. "
+                f"Use a unique name to avoid model corruption."
+            )
+        if tool_name == "create_system_actor" and name and name in s["created_system_actors"]:
+            return (
+                f"PREREQUISITE NOT MET: System actor '{name}' already exists in this session. "
+                f"Use a unique name to avoid model corruption."
+            )
+
         if tool_name == "allocate_system_function":
             fn = arguments.get("function_name", "")
             if fn and s["created_system_functions"] and fn not in s["created_system_functions"]:
@@ -149,13 +221,31 @@ class ControlLayerEngine:
                 )
             unallocated = s["created_system_functions"] - s["allocated_system_functions"]
             if unallocated:
-                names = "', '".join(sorted(unallocated))
+                names_str = "', '".join(sorted(unallocated))
                 return (
                     f"PREREQUISITE NOT MET: The following system functions were created but not yet allocated: "
-                    f"['{names}']. Call allocate_system_function for each before creating the SAB diagram."
+                    f"['{names_str}']. Call allocate_system_function for each before creating the SAB diagram."
                 )
 
-        # ── LA LAYER ──────────────────────────────────────────────────────────
+        # ══ LA LAYER ════════════════════════════════════════════════════════════
+
+        # Cross-layer integrity: must complete SA→LA transition before doing LA work
+        if tool_name in ("create_logical_component", "allocate_logical_function",
+                         "create_component_exchange"):
+            if not s["la_work_started"] and s["sa_work_started"]:
+                return (
+                    f"PREREQUISITE NOT MET: SA→LA transition has not been done yet. "
+                    f"Call transition_entire_layer(direction='SA_TO_LA') BEFORE creating "
+                    f"logical components or allocating logical functions."
+                )
+
+        # High Priority: Duplicate LA names
+        if tool_name == "create_logical_component" and name and name in s["created_logical_components"]:
+            return (
+                f"PREREQUISITE NOT MET: Logical component '{name}' already exists in this session. "
+                f"Use a unique name to avoid model corruption."
+            )
+
         if tool_name == "allocate_logical_function":
             comp = arguments.get("component_name", "")
             if comp and s["created_logical_components"] and comp not in s["created_logical_components"]:
@@ -172,16 +262,54 @@ class ControlLayerEngine:
                     "BEFORE creating the LAB diagram."
                 )
 
-        # ── PA LAYER ──────────────────────────────────────────────────────────
+        # ══ PA LAYER ════════════════════════════════════════════════════════════
+
+        # Cross-layer integrity: LA layer must be complete before starting PA
+        if tool_name == "transition_logical_actor_to_physical":
+            if not s["la_exchanges_created"] and s["la_work_started"]:
+                return (
+                    "PREREQUISITE NOT MET: LA layer is incomplete. "
+                    "You must create component exchanges with create_component_exchange "
+                    "and create a LAB diagram with create_lab_diagram "
+                    "BEFORE transitioning actors to Physical Architecture."
+                )
+
+        # Cross-layer integrity: LA_TO_PA transition requires complete LA work
+        if tool_name == "transition_entire_layer":
+            direction = arguments.get("direction", "")
+            if ("LA_TO_PA" in direction or "la_to_pa" in direction.lower()):
+                if not s["la_exchanges_created"] and s["la_work_started"]:
+                    return (
+                        "PREREQUISITE NOT MET: LA layer is incomplete. "
+                        "Create component exchanges with create_component_exchange "
+                        "and a LAB diagram with create_lab_diagram "
+                        "BEFORE transitioning to Physical Architecture."
+                    )
+
+        # High Priority: Duplicate Node PC names
         if tool_name == "create_node_pc":
+            # Must transition actors FIRST before creating hardware nodes
             if not s["pa_actors_transitioned"]:
                 return (
                     "PREREQUISITE NOT MET: Logical actors have not been transitioned to Physical yet. "
                     "Call transition_logical_actor_to_physical for each logical actor "
                     "BEFORE creating Node PCs. This ensures actors appear in the PAB diagram."
                 )
+            # Duplicate name guard
+            if name and name in s["created_node_pcs"]:
+                return (
+                    f"PREREQUISITE NOT MET: Node PC '{name}' already exists in this session. "
+                    f"Use a unique name to avoid model corruption in Capella."
+                )
 
         if tool_name == "create_behaviour_node_pc":
+            # High Priority: Duplicate Behaviour PC names
+            if name and name in s["created_behaviour_pcs"]:
+                return (
+                    f"PREREQUISITE NOT MET: Behaviour PC '{name}' already exists in this session. "
+                    f"Use a unique name to avoid model corruption in Capella."
+                )
+            # Existing: parent must exist
             parent = arguments.get("parent_node_name", "")
             if parent and s["created_node_pcs"] and parent not in s["created_node_pcs"]:
                 return (
@@ -192,17 +320,19 @@ class ControlLayerEngine:
         if tool_name == "deploy_behavior_pc":
             bp = arguments.get("behavior_pc_name", "")
             np = arguments.get("node_pc_name", "")
-            # Block if already deployed — Capella allows only one deployment per Behaviour PC
+            # Check double deployment FIRST (matches GitHub priority order)
             if bp and bp in s["deployed_behaviour_pcs"]:
                 return (
                     f"PREREQUISITE NOT MET: Behaviour PC '{bp}' was already deployed in this session. "
                     f"Each Behaviour PC must be deployed exactly once. "
                     f"Create a separate Behaviour PC instance if you need it on multiple nodes."
                 )
+            # Then check if the specific name was created
             if bp and s["created_behaviour_pcs"] and bp not in s["created_behaviour_pcs"]:
                 return (
                     f"PREREQUISITE NOT MET: Behaviour PC '{bp}' was not created in this session. "
-                    f"Call create_behaviour_node_pc(name='{bp}') before deploying it."
+                    f"Transition your Logical Components first with transition_entire_layer(direction='LA_TO_PA'), "
+                    f"then call create_behaviour_node_pc(name='{bp}') if it is a new component."
                 )
             if np and s["created_node_pcs"] and np not in s["created_node_pcs"]:
                 return (
@@ -210,24 +340,25 @@ class ControlLayerEngine:
                     f"Call create_node_pc(name='{np}') before deploying onto it."
                 )
 
+        # High Priority: create_physical_link blocked if any software is undeployed
+        if tool_name == "create_physical_link":
+            undeployed = s["created_behaviour_pcs"] - s["deployed_behaviour_pcs"]
+            if undeployed:
+                names_str = "', '".join(sorted(undeployed))
+                return (
+                    f"PREREQUISITE NOT MET: Cannot create physical links yet. "
+                    f"You must deploy ALL software components onto hardware nodes first. "
+                    f"The following Behaviour PCs are not deployed: ['{names_str}']. "
+                    f"Call deploy_behavior_pc for each BEFORE creating physical links."
+                )
+
         if tool_name == "create_physical_component":
             if s["pa_work_started"] or s["pa_actors_transitioned"]:
                 return (
                     "PREREQUISITE NOT MET: Do NOT use create_physical_component for hardware nodes. "
-                    "Use create_node_pc for hardware infrastructure (towers, servers, nodes) "
+                    "Use create_node_pc for hardware infrastructure (ECUs, servers, boards) "
                     "and create_behaviour_node_pc for software inside a node. "
                     "Using create_physical_component here causes duplicate port name conflicts in Capella."
-                )
-
-        if tool_name == "create_physical_link":
-            undeployed = s["created_behaviour_pcs"] - s["deployed_behaviour_pcs"]
-            if undeployed:
-                names = "', '".join(sorted(undeployed))
-                return (
-                    f"PREREQUISITE NOT MET: Cannot create physical links yet. "
-                    f"You must deploy all software components onto hardware nodes first. "
-                    f"The following Behaviour PCs are not deployed: ['{names}']. "
-                    f"Call deploy_behavior_pc for each BEFORE creating physical links."
                 )
 
         if tool_name == "create_pab_diagram":
@@ -237,16 +368,16 @@ class ControlLayerEngine:
                     "Create Node PCs, deploy Behaviour PCs onto them, and create physical links "
                     "BEFORE creating the PAB diagram."
                 )
-            
+            # Check deployment FIRST (higher priority than links)
             undeployed = s["created_behaviour_pcs"] - s["deployed_behaviour_pcs"]
             if undeployed:
-                names = "', '".join(sorted(undeployed))
+                names_str = "', '".join(sorted(undeployed))
                 return (
                     f"PREREQUISITE NOT MET: The following Behaviour PCs were created but not deployed: "
-                    f"['{names}']. "
-                    f"Call deploy_behavior_pc for each before creating the PAB diagram."
+                    f"['{names_str}']. "
+                    f"Call deploy_behavior_pc for each BEFORE creating the PAB diagram."
                 )
-
+            # Then check links
             if not s["pa_links_created"]:
                 return (
                     "PREREQUISITE NOT MET: No physical links created yet. "
@@ -334,11 +465,11 @@ class ControlLayerEngine:
         # ── PA LAYER ──────────────────────────────────────────────────────────
         if tool_name == "transition_logical_actor_to_physical":
             return ("\n⟶ NEXT: Create hardware nodes with create_node_pc, "
-                    "then deploy your transitioned Behaviour PCs onto them with deploy_behavior_pc.")
+                    "then add software components with create_behaviour_node_pc.")
 
         if tool_name == "create_node_pc":
-            return (f"\n⟶ NEXT: If you have more hardware nodes, call create_node_pc again. "
-                    f"If all nodes are created, call deploy_behavior_pc to deploy your Behavior PCs onto them.")
+            return (f"\n⟶ NEXT REQUIRED: create_behaviour_node_pc("
+                    f"diagram_name='<pab_diagram>', parent_node_name='{name}', name='<behaviour_name>')")
 
         if tool_name == "create_behaviour_node_pc":
             parent = arguments.get("parent_node_name", "<node_pc_name>")
@@ -398,6 +529,10 @@ class ControlLayerEngine:
         prereq_error = self._check_prerequisites(tool_name, arguments)
         if prereq_error:
             print(f"[CONTROL LAYER] 🚫 Prerequisite guard blocked: '{tool_name}'", file=sys.stderr)
+            # Count guard failures toward the retry budget (ABORT after 3 consecutive failures)
+            # Skip ABORT-type messages themselves to avoid cascading
+            if not prereq_error.startswith("ABORT"):
+                self._track_call(tool_name, success=False)
             return prereq_error
 
         # ── NORMAL PIPELINE ───────────────────────────────────────────────────
