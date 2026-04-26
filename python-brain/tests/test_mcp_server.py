@@ -26,8 +26,8 @@ def mock_capella_hands():
         mock_hands.createCapellaProject.return_value = "SUCCESS: Project 'TestProject' created."
         mock_hands.refreshOpenDiagrams.return_value = "SUCCESS: Refresh triggered."
         mock_hands.getModelInfo.return_value = "STATUS: Active session found: 12345"
-        mock_hands.createLogicalArchitectureBlank.return_value = "SUCCESS: Created diagram 'My LAB'"
-        mock_hands.createPhysicalArchitectureBlank.return_value = "SUCCESS: Created diagram 'My PAB'"
+        mock_hands.createLabDiagram.return_value = "SUCCESS: Created diagram 'My LAB'"
+        mock_hands.createPabDiagram.return_value = "SUCCESS: Created diagram 'My PAB'"
         mock_hands.createNodePC.return_value = "SUCCESS: Created Node PC 'My Node' on diagram 'My PAB' at root level."
         mock_hands.createBehaviourNodePC.return_value = "SUCCESS: Created Behaviour Node PC 'My Behav' inside 'My Node' and added to diagram 'My PAB'."
 
@@ -186,7 +186,7 @@ async def test_create_pab_diagram(mock_capella_hands):
     result = await call_tool("create_pab_diagram", args)
     
     assert "SUCCESS" in result[0].text
-    mock_capella_hands.createPhysicalArchitectureBlank.assert_called_once_with("My PAB", "Node1,Node2")
+    mock_capella_hands.createPabDiagram.assert_called_once_with("My PAB", "Node1,Node2")
 
 @pytest.mark.asyncio
 async def test_pa_guard_undeployed_components(mock_capella_hands):

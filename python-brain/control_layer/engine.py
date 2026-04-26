@@ -237,12 +237,7 @@ class ControlLayerEngine:
                     "Create Node PCs, deploy Behaviour PCs onto them, and create physical links "
                     "BEFORE creating the PAB diagram."
                 )
-            if not s["pa_links_created"]:
-                return (
-                    "PREREQUISITE NOT MET: No physical links created yet. "
-                    "Call create_physical_link to connect your Node PCs "
-                    "BEFORE creating the PAB diagram."
-                )
+            
             undeployed = s["created_behaviour_pcs"] - s["deployed_behaviour_pcs"]
             if undeployed:
                 names = "', '".join(sorted(undeployed))
@@ -250,6 +245,13 @@ class ControlLayerEngine:
                     f"PREREQUISITE NOT MET: The following Behaviour PCs were created but not deployed: "
                     f"['{names}']. "
                     f"Call deploy_behavior_pc for each before creating the PAB diagram."
+                )
+
+            if not s["pa_links_created"]:
+                return (
+                    "PREREQUISITE NOT MET: No physical links created yet. "
+                    "Call create_physical_link to connect your Node PCs "
+                    "BEFORE creating the PAB diagram."
                 )
 
         return None  # All prerequisites satisfied
