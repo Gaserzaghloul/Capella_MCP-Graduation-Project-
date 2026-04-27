@@ -101,13 +101,31 @@ class ControlLayerEngine:
         if tool_name in ("create_system_actor", "create_system_function",
                          "allocate_system_function", "setup_sa_layer"):
             self._session["sa_work_started"] = True
+        # M1 FIX: create_functional_exchange is CROSS_LAYER — only mark as SA exchange
+        # when we are still in the SA phase (LA work has NOT started yet).
         if tool_name == "create_functional_exchange":
-            self._session["sa_exchanges_created"] = True
+            if not self._session["la_work_started"]:
+                self._session["sa_exchanges_created"] = True
         if tool_name == "create_system_function"  and name: self._session["created_system_functions"].add(name)
         if tool_name == "create_system_actor"     and name: self._session["created_system_actors"].add(name)
         if tool_name == "allocate_system_function":
             fn = arguments.get("function_name", "")
             if fn: self._session["allocated_system_functions"].add(fn)
+        # M2 FIX: setup_sa_layer bulk-creates actors and functions; parse the CSV
+        # arguments so duplicate guards and unallocated checks work correctly.
+        if tool_name == "setup_sa_layer":
+            actors_csv = arguments.get("actors", "")
+            functions_csv = arguments.get("functions", "")
+            if actors_csv:
+                for actor_name in (a.strip() for a in actors_csv.split(",") if a.strip()):
+                    self._session["created_system_actors"].add(actor_name)
+            if functions_csv:
+                # functions format is 'FnName:ActorName' — split on ':' to get name
+                for entry in (f.strip() for f in functions_csv.split(",") if f.strip()):
+                    fn_name = entry.split(":")[0].strip()
+                    if fn_name:
+                        self._session["created_system_functions"].add(fn_name)
+                        self._session["allocated_system_functions"].add(fn_name)
         # ── LA tracking ───────────────────────────────────────────────────────
         if tool_name == "transition_entire_layer":
             direction = arguments.get("direction", "")
@@ -177,12 +195,14 @@ class ControlLayerEngine:
         # Determine how many ops succeeded
         if result.startswith("TRANSACTION FAILED"):
             import re
-            match = re.search(r'step (\d+)', result)
+            # C2 FIX: Anchor to 'at step N' so we don't accidentally pick up
+            # a step number embedded inside an error detail string.
+            match = re.search(r'at step (\d+)', result)
             if match:
                 succeeded_count = int(match.group(1))
             else:
                 succeeded_count = 0  # Unknown failure point → track nothing
-        elif result.startswith("BATCH REJECTED") or result.startswith("BATCH_COMPLETED"):
+        elif result.startswith("BATCH REJECTED") or result.startswith("EMPTY_BATCH_COMPLETED"):
             return  # Nothing was executed
         else:
             succeeded_count = len(operations)
@@ -281,7 +301,12 @@ class ControlLayerEngine:
 
         # ══ LA LAYER ════════════════════════════════════════════════════════════
 
-        # Cross-layer integrity: must complete SA→LA transition before doing LA work
+        # Cross-layer integrity: must complete SA→LA transition before doing LA work.
+        # NOTE: create_functional_exchange is intentionally excluded here — it is a
+        # CROSS_LAYER tool valid in both SA phase (System Functions) and LA phase
+        # (Logical Functions). Blocking it here would prevent SA-phase exchanges from
+        # being created, which would cascade into create_sab_diagram being rejected.
+        # The M1 fix in _update_session already handles phase-correct tracking.
         if tool_name in ("create_logical_component", "allocate_logical_function",
                          "create_component_exchange"):
             if not s["la_work_started"] and s["sa_work_started"]:
@@ -520,6 +545,17 @@ class ControlLayerEngine:
                     "then add software components with create_behaviour_node_pc.")
 
         if tool_name == "create_node_pc":
+            # M3 FIX: After LA→PA transition, Logical Components are already Behaviour PCs.
+            # The correct next step is deploy_behavior_pc, NOT create_behaviour_node_pc.
+            if self._session["created_behaviour_pcs"]:
+                undeployed = self._session["created_behaviour_pcs"] - self._session["deployed_behaviour_pcs"]
+                if undeployed:
+                    remaining = "', '".join(sorted(undeployed))
+                    return (
+                        f"\n⟶ NEXT REQUIRED: deploy_behavior_pc — your transitioned Behaviour PCs "
+                        f"['{remaining}'] need to be deployed onto Node PCs. "
+                        f"Do NOT call create_behaviour_node_pc for these (they already exist)."
+                    )
             return (f"\n⟶ NEXT REQUIRED: create_behaviour_node_pc("
                     f"diagram_name='<pab_diagram>', parent_node_name='{name}', name='<behaviour_name>')")
 
@@ -567,7 +603,19 @@ class ControlLayerEngine:
             return self._force_clear_accumulation()
 
         # ── SESSION RESET (create_project / open_session) ─────────────────────
+        # C1 FIX: If we are in accumulation mode when a session-reset tool arrives,
+        # force-clear the buffer first. Buffered ops against the old model must NOT
+        # survive an open_session / create_project call.
         if tool_name in ("create_project", "open_session"):
+            if self._accumulating:
+                discarded = len(self._op_buffer)
+                self._accumulating = False
+                self._op_buffer.clear()
+                print(
+                    f"[CONTROL LAYER] ⚠️  '{tool_name}' received while accumulating — "
+                    f"discarded {discarded} buffered op(s) to avoid cross-session contamination.",
+                    file=sys.stderr,
+                )
             self._reset_session()
 
         # ── ACCUMULATION MODE ─────────────────────────────────────────────────
@@ -662,7 +710,8 @@ class ControlLayerEngine:
         self._op_buffer.clear()
 
         if not ops:
-            return "BATCH_COMPLETED: Batch ended but no operations were buffered."
+            # Use a prefix that cannot be confused with Java output.
+            return "EMPTY_BATCH_COMPLETED: Batch ended but no operations were buffered."
 
         # ── PRE-FLIGHT: prerequisite validation ───────────────────────────
         batch_error = self._preflight_batch(ops)

@@ -186,6 +186,10 @@ DEPENDENCY_KEY_MAP: Dict[str, List[str]] = {
     # Hierarchy tools — parent container must exist before child
     "create_behaviour_node_pc":              ["parent_node_name"],
     "create_and_allocate_physical_function": ["function_name", "component_name"],
+
+    # L1 FIX: set_component_exchange_kind modifies an existing exchange by name.
+    # The exchange must have been created earlier in the same batch (or pre-exist).
+    "set_component_exchange_kind":           ["exchange_name"],
 }
 
 DIAGRAM_TOOLS = frozenset({

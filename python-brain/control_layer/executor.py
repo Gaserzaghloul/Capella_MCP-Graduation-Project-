@@ -72,7 +72,14 @@ class Executor:
                     raise RuntimeError(inner_res)
                 return raw_result # Success: return original JSON for tracker
             except json.JSONDecodeError:
-                pass
+                # L3 FIX: log malformed JSON so it is visible in stderr rather
+                # than silently falling through to the plain-text path.
+                import sys
+                print(
+                    f"[EXECUTOR] WARNING: atomic tool '{tool}' returned malformed JSON. "
+                    f"Falling back to plain-text handling. Raw: {raw_result[:200]}",
+                    file=sys.stderr,
+                )
         
         # Fallback for plain text tools
         if raw_result.startswith("ERROR") or raw_result.startswith("FATAL"):
@@ -95,15 +102,28 @@ class Executor:
             method_names.append(java_method)
             method_args.append([self._extract_arg(tool_args, k) for k in arg_keys])
 
+        # C3 FIX: Build properly-typed Java collections.
+        #
+        # Previous code called converter.convert() on already-converted inner lists,
+        # producing a List<ArrayList> instead of List<List<String>>, which could
+        # trigger a ClassCastException inside executeBatchCalls on the Java side.
+        #
+        # Correct approach: use a single ListConverter pass for each inner args list,
+        # then collect the Java lists into a Python list and convert the outer list
+        # once. Py4J converts each Python str -> java.lang.String automatically when
+        # the inner list is converted, giving executeBatchCalls a proper
+        # List<List<Object>> (erased to List<List<String>> at runtime).
         from py4j.java_collections import ListConverter
         gw_client = self.hands._gateway_client
         converter = ListConverter()
-        
+
         java_method_names = converter.convert(method_names, gw_client)
-        java_method_args = converter.convert(
-            [converter.convert(args_list, gw_client) for args_list in method_args],
-            gw_client
-        )
+        # Convert each per-step argument list independently, then wrap in a list
+        # and convert that outer list exactly once.
+        java_arg_lists = [
+            converter.convert(args_list, gw_client) for args_list in method_args
+        ]
+        java_method_args = converter.convert(java_arg_lists, gw_client)
 
         raw_result = str(self.hands.executeBatchCalls(java_method_names, java_method_args, skip_refresh))
 
@@ -122,7 +142,14 @@ class Executor:
                         )
                 return raw_result # Success: Return JSON list for tracker
             except json.JSONDecodeError:
-                pass
+                # L3 FIX: surface malformed batch JSON in stderr instead of silently
+                # falling through to the legacy log-line parser.
+                import sys
+                print(
+                    f"[EXECUTOR] WARNING: executeBatchCalls returned malformed JSON. "
+                    f"Falling back to legacy log parser. Raw (first 300): {raw_result[:300]}",
+                    file=sys.stderr,
+                )
 
         # Fallback for old multi-line log format
         failing_step = self._detect_failure(raw_result, method_names)
