@@ -1,0 +1,18 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# Copy requirements and install
+COPY python-brain/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt && \
+    pip install mcp pytest pytest-asyncio anyio py4j
+
+# Copy Python codebase
+COPY python-brain/ ./python-brain/
+
+# Set working directory for tests
+WORKDIR /app/python-brain
+ENV PYTHONPATH=/app/python-brain
+
+# Run pytest
+CMD ["python", "-m", "pytest", "tests/", "-v"]

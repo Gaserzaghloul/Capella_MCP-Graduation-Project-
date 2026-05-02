@@ -1,4 +1,4 @@
-name: Java Plugin Test Bench (Tycho)
+name: Dockerized Capella CI
 
 on:
   push:
@@ -7,28 +7,36 @@ on:
     branches: [ main, master ]
 
 jobs:
-  tycho-build:
+  java-build:
     runs-on: ubuntu-latest
-    
     steps:
     - uses: actions/checkout@v4
-    
-    - name: Set up JDK 17
-      uses: actions/setup-java@v3
+
+    - name: Cache local Maven repository
+      uses: actions/cache@v4
       with:
-        java-version: '17'
-        distribution: 'temurin'
-        cache: maven
+        path: ~/.m2/repository
+        key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+        restore-keys: |
+          ${{ runner.os }}-maven-
 
-    # No download needed — Tycho resolves all Capella/Sirius/Eclipse
-    # bundles directly from the online p2 update sites defined in pom.xml.
-    - name: Run Maven Tycho Tests
+    - name: Build Java Container
+      run: docker build -t capella-java-tests -f Dockerfile.java .
+
+    - name: Run Java Tests & Build Update Site
       run: |
-        mvn clean verify -B -V
+        docker run --name java_build_container \
+          -v ~/.m2/repository:/root/.m2/repository \
+          capella-java-tests
 
-    - name: Upload Update Site Artifact
+    - name: Extract Update Site Artifact
+      run: |
+        mkdir -p extracted_artifacts
+        docker cp java_build_container:/app/org.capella.mcp.hands.repository/target/repository/ ./extracted_artifacts/
+        docker rm java_build_container
+
+    - name: Upload Capella Update Site
       uses: actions/upload-artifact@v4
       with:
         name: capella-mcp-update-site
-        path: org.capella.mcp.hands.repository/target/repository/
-
+        path: ./extracted_artifacts/

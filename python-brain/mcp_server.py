@@ -13,6 +13,15 @@ import os
 import json
 import time
 
+# ── SAFETY: REDIRECT ALL PRINTS TO STDERR ───────────────────────────────────
+# In MCP, stdout is RESERVED for JSON-RPC. Any library call or stray print
+# that hits stdout will crash the server. We force all prints to stderr.
+_original_print = print
+def print(*args, **kwargs):
+    if 'file' not in kwargs:
+        kwargs['file'] = sys.stderr
+    _original_print(*args, **kwargs)
+
 # Add dashboard directory to path to import tracker
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "dashboard")))
 
@@ -585,16 +594,17 @@ async def main():
         # Fire rapid pings to force JIT compilation of the Py4J serialization
         # pipeline and Java reflection paths. This eliminates the cold-start
         # penalty (~3-4s) that would otherwise hit the first real tool call.
-        print("[MCP SERVER] 🔥 Warming up JVM (3 pings)...", file=sys.stderr)
+        print("[MCP SERVER] Warming up JVM (3 pings)...", file=sys.stderr)
         for i in range(3):
             try:
                 t0 = time.time()
                 result = hands.ping()
                 elapsed = (time.time() - t0) * 1000
-                print(f"  Ping {i+1}/3: {elapsed:.0f}ms → {result}", file=sys.stderr)
+                clean_result = str(result).replace("🎯", "").strip()
+                print(f"  Ping {i+1}/3: {elapsed:.0f}ms -> {clean_result}", file=sys.stderr)
             except Exception as e:
-                print(f"  Ping {i+1}/3: FAILED → {e}", file=sys.stderr)
-        print("[MCP SERVER] ✅ Warm-up complete. Ready for Claude.", file=sys.stderr)
+                print(f"  Ping {i+1}/3: FAILED -> {e}", file=sys.stderr)
+        print("[MCP SERVER] Warm-up complete. Ready for Claude.", file=sys.stderr)
         async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
             await app.run(read_stream, write_stream, app.create_initialization_options())
     except Exception as e:

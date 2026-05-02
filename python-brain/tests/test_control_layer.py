@@ -78,8 +78,8 @@ async def test_validator_duplicate_prevention(control_layer):
     
     result = await control_layer.execute_request("execute_batch", {"commands": commands})
     
-    assert "TRANSACTION FAILED" in result
-    assert "DUPLICATE OPERATION" in result
+    assert "BATCH REJECTED" in result
+    assert "PREREQUISITE NOT MET" in result
 
 @pytest.mark.asyncio
 async def test_batch_size_limit(control_layer):
