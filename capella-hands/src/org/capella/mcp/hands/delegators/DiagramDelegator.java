@@ -220,101 +220,117 @@ public class DiagramDelegator {
                                 }
 
                                 // STEP 2: Process multiple components
+                                java.util.List<String> namesToProcess = new java.util.ArrayList<>();
                                 if (targetComponentNames != null && !targetComponentNames.trim().isEmpty()) {
                                     String[] names = targetComponentNames.split(",");
                                     for (String rawName : names) {
-                                        String compName = rawName.trim();
-                                        if (compName.isEmpty())
-                                            continue;
-
-                                        org.polarsys.capella.core.data.la.LogicalComponent targetComp = ModelHelper
-                                                .findLogicalComponentByName(la, compName);
-                                        if (targetComp != null) {
-                                            org.polarsys.capella.core.data.cs.Part partToInsert = null;
-                                            if (!targetComp.getRepresentingParts().isEmpty()) {
-                                                partToInsert = targetComp.getRepresentingParts().get(0);
+                                        if (!rawName.trim().isEmpty())
+                                            namesToProcess.add(rawName.trim());
+                                    }
+                                } else {
+                                    // AUTOMATIC: Find all logical components (excluding actors and the root system)
+                                    org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> itLA2 = la
+                                            .eAllContents();
+                                    while (itLA2.hasNext()) {
+                                        org.eclipse.emf.ecore.EObject objLA = itLA2.next();
+                                        if (objLA instanceof org.polarsys.capella.core.data.la.LogicalComponent) {
+                                            org.polarsys.capella.core.data.la.LogicalComponent lc = (org.polarsys.capella.core.data.la.LogicalComponent) objLA;
+                                            if (!lc.isActor() && lc != mainLC && lc.getName() != null) {
+                                                namesToProcess.add(lc.getName());
                                             }
+                                        }
+                                    }
+                                }
 
-                                            org.eclipse.sirius.diagram.DDiagramElement targetDE = null;
+                                for (String compName : namesToProcess) {
 
-                                            if (partToInsert != null) {
+                                    org.polarsys.capella.core.data.la.LogicalComponent targetComp = ModelHelper
+                                            .findLogicalComponentByName(la, compName);
+                                    if (targetComp != null) {
+                                        org.polarsys.capella.core.data.cs.Part partToInsert = null;
+                                        if (!targetComp.getRepresentingParts().isEmpty()) {
+                                            partToInsert = targetComp.getRepresentingParts().get(0);
+                                        }
+
+                                        org.eclipse.sirius.diagram.DDiagramElement targetDE = null;
+
+                                        if (partToInsert != null) {
+                                            targetDE = DiagramServices.createContainerNested(session,
+                                                    diagramName, rootSemantic,
+                                                    partToInsert, "LAB Logical Component");
+                                            if (targetDE == null) {
                                                 targetDE = DiagramServices.createContainerNested(session,
                                                         diagramName, rootSemantic,
-                                                        partToInsert, "LAB Logical Component");
-                                                if (targetDE == null) {
-                                                    targetDE = DiagramServices.createContainerNested(session,
-                                                            diagramName, rootSemantic,
-                                                            partToInsert, "Logical Component");
-                                                }
-                                            } else {
+                                                        partToInsert, "Logical Component");
+                                            }
+                                        } else {
+                                            targetDE = DiagramServices.createContainerNested(session,
+                                                    diagramName, rootSemantic,
+                                                    targetComp, "LAB Logical Component");
+                                            if (targetDE == null) {
                                                 targetDE = DiagramServices.createContainerNested(session,
                                                         diagramName, rootSemantic,
-                                                        targetComp, "LAB Logical Component");
-                                                if (targetDE == null) {
-                                                    targetDE = DiagramServices.createContainerNested(session,
-                                                            diagramName, rootSemantic,
-                                                            targetComp, "Logical Component");
+                                                        targetComp, "Logical Component");
+                                            }
+                                        }
+
+                                        if (targetDE != null) {
+                                            createdElements.add(targetDE);
+
+                                            // STEP 3: Insert ALL functions into the LAB diagram.
+                                            // If allocated, nest inside this component.
+                                            // If unallocated, we will handle it later or place on canvas.
+                                            org.eclipse.emf.ecore.EObject functionParentSemantic = (partToInsert != null)
+                                                    ? partToInsert
+                                                    : targetComp;
+                                            for (org.polarsys.capella.core.data.fa.AbstractFunction func : targetComp
+                                                    .getAllocatedFunctions()) {
+                                                org.eclipse.sirius.diagram.DDiagramElement de = DiagramServices
+                                                        .createNodeNested(session, diagramName,
+                                                                functionParentSemantic, func,
+                                                                "LAB Logical Function");
+                                                if (de == null) {
+                                                    de = DiagramServices.createNodeNested(session, diagramName,
+                                                            functionParentSemantic, func, "Logical Function");
+                                                }
+                                                if (de != null) {
+                                                    createdElements.add(de);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Temporary fallback: place top-level functions on canvas if unallocated
+                                final org.polarsys.capella.core.data.la.LogicalComponent rootLC = mainLC;
+                                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> itLABFallback = la
+                                        .eAllContents();
+                                while (itLABFallback.hasNext()) {
+                                    org.eclipse.emf.ecore.EObject objLA = itLABFallback.next();
+                                    if (objLA instanceof org.polarsys.capella.core.data.la.LogicalFunction) {
+                                        org.polarsys.capella.core.data.la.LogicalFunction lf = (org.polarsys.capella.core.data.la.LogicalFunction) objLA;
+                                        if (lf.getName() != null && !lf.getName().contains("Root")) {
+                                            boolean isAllocated = false;
+                                            // Simplified allocation check: check project wide
+                                            for (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation a : lf
+                                                    .getComponentFunctionalAllocations()) {
+                                                if (a.getSourceElement() != null) {
+                                                    isAllocated = true;
+                                                    break;
                                                 }
                                             }
 
-                                            if (targetDE != null) {
-                                                createdElements.add(targetDE);
-
-                                                // STEP 3: Insert ALL functions into the LAB diagram.
-                                                // If allocated, nest inside this component.
-                                                // If unallocated, we will handle it later or place on canvas.
-                                                org.eclipse.emf.ecore.EObject functionParentSemantic = (partToInsert != null)
-                                                        ? partToInsert
-                                                        : targetComp;
-                                                for (org.polarsys.capella.core.data.fa.AbstractFunction func : targetComp
-                                                        .getAllocatedFunctions()) {
-                                                    org.eclipse.sirius.diagram.DDiagramElement de = DiagramServices
-                                                            .createNodeNested(session, diagramName,
-                                                                    functionParentSemantic, func,
-                                                                    "LAB Logical Function");
-                                                    if (de == null) {
-                                                        de = DiagramServices.createNodeNested(session, diagramName,
-                                                                functionParentSemantic, func, "Logical Function");
-                                                    }
-                                                    if (de != null) {
-                                                        createdElements.add(de);
-                                                    }
-                                                }
-
-                                                // Temporary fallback: place top-level functions on canvas if
-                                                // unallocated
-                                                final org.polarsys.capella.core.data.la.LogicalComponent rootLC = mainLC;
-                                                TreeIterator<EObject> itLABFallback = la.eAllContents();
-                                                while (itLABFallback.hasNext()) {
-                                                    EObject objLA = itLABFallback.next();
-                                                    if (objLA instanceof LogicalFunction) {
-                                                        LogicalFunction lf = (LogicalFunction) objLA;
-                                                        if (lf.getName() != null && !lf.getName().contains("Root")) {
-                                                            boolean isAllocated = false;
-                                                            // Simplified allocation check: check project wide
-                                                            for (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation a : lf
-                                                                    .getComponentFunctionalAllocations()) {
-                                                                if (a.getSourceElement() != null) {
-                                                                    isAllocated = true;
-                                                                    break;
-                                                                }
-                                                            }
-
-                                                            if (!isAllocated) {
-                                                                org.eclipse.sirius.diagram.DDiagramElement de = DiagramServices
-                                                                        .createNodeNested(session, diagramName,
-                                                                                rootSemantic, lf,
-                                                                                "LAB Logical Function");
-                                                                if (de == null)
-                                                                    de = DiagramServices.createNodeNested(session,
-                                                                            diagramName, rootSemantic, lf,
-                                                                            "Logical Function");
-                                                                if (de != null)
-                                                                    createdElements.add(de);
-                                                            }
-                                                        }
-                                                    }
-                                                }
+                                            if (!isAllocated) {
+                                                org.eclipse.sirius.diagram.DDiagramElement de = DiagramServices
+                                                        .createNodeNested(session, diagramName,
+                                                                rootSemantic, lf,
+                                                                "LAB Logical Function");
+                                                if (de == null)
+                                                    de = DiagramServices.createNodeNested(session,
+                                                            diagramName, rootSemantic, lf,
+                                                            "Logical Function");
+                                                if (de != null)
+                                                    createdElements.add(de);
                                             }
                                         }
                                     }
@@ -329,7 +345,9 @@ public class DiagramDelegator {
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
                                 DiagramServices.visualizeExistingExchanges(session, diagramName);
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
-                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());;
+                                if (!ExecutionHelper.isDeferSave())
+                                    session.save(new NullProgressMonitor());
+                                ;
                             } catch (Exception e) {
                                 e.printStackTrace();
                                 result[0] = "ERROR: " + e.getMessage();
@@ -594,8 +612,9 @@ public class DiagramDelegator {
                                 System.out.println("[JAVA] 🔄 Final routing refresh...");
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
 
-                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
-                                result[0] = "SUCCESS: Created SAB diagram '" + diagramName 
+                                if (!ExecutionHelper.isDeferSave())
+                                    session.save(new NullProgressMonitor());
+                                result[0] = "SUCCESS: Created SAB diagram '" + diagramName
                                         + "' with component '" + targetComponentName + "'. Check elements: "
                                         + createdElements.size();
                             } catch (Exception e) {
@@ -672,7 +691,8 @@ public class DiagramDelegator {
                         public void run() {
                             DiagramHelper.createDiagram(session, finalRoot, finalDesc, diagramName);
                             try {
-                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                                if (!ExecutionHelper.isDeferSave())
+                                    session.save(new NullProgressMonitor());
                             } catch (Exception e) {
                             }
                         }
@@ -720,7 +740,8 @@ public class DiagramDelegator {
                             MetricsAccumulator.addRefreshNanos(System.nanoTime() - t0);
                             DiagramServices.visualizeExistingExchanges(session, diagramName);
                             try {
-                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                                if (!ExecutionHelper.isDeferSave())
+                                    session.save(new NullProgressMonitor());
                             } catch (Exception e) {
                             }
                         }
@@ -788,7 +809,8 @@ public class DiagramDelegator {
                     }
 
                     if (desc == null) {
-                        System.out.println("[JAVA] \ud83d\udd04 Activating Physical Architecture viewpoint and RETRYING...");
+                        System.out.println(
+                                "[JAVA] \ud83d\udd04 Activating Physical Architecture viewpoint and RETRYING...");
                         foundRoot = paRoot;
                         SessionHelper.activateViewpoint(session, "Physical Architecture");
                         desc = DiagramHelper.findDescription(session, paRoot, "Physical Architecture Blank");
@@ -854,35 +876,31 @@ public class DiagramDelegator {
                         @Override
                         public void run() {
                             try {
-                                org.eclipse.sirius.diagram.DDiagram diagram =
-                                        DiagramServices.getAbstractDDiagram(session, diagramName);
+                                org.eclipse.sirius.diagram.DDiagram diagram = DiagramServices
+                                        .getAbstractDDiagram(session, diagramName);
                                 if (diagram == null) {
                                     result[0] = "ERROR: PAB diagram not found after creation.";
                                     return;
                                 }
 
-                                java.util.List<org.eclipse.sirius.diagram.DDiagramElement> createdElements =
-                                        new java.util.ArrayList<>();
+                                java.util.List<org.eclipse.sirius.diagram.DDiagramElement> createdElements = new java.util.ArrayList<>();
 
                                 // Container map: semantic object -> DNodeContainer placed on diagram
-                                java.util.Map<org.eclipse.emf.ecore.EObject, org.eclipse.sirius.diagram.DNodeContainer> containerMap =
-                                        new java.util.HashMap<>();
+                                java.util.Map<org.eclipse.emf.ecore.EObject, org.eclipse.sirius.diagram.DNodeContainer> containerMap = new java.util.HashMap<>();
 
                                 // Collect all Physical Components
-                                java.util.List<org.polarsys.capella.core.data.pa.PhysicalComponent> allNodePCs =
-                                        new java.util.ArrayList<>();
-                                java.util.List<org.polarsys.capella.core.data.pa.PhysicalComponent> allBehaviorPCs =
-                                        new java.util.ArrayList<>();
+                                java.util.List<org.polarsys.capella.core.data.pa.PhysicalComponent> allNodePCs = new java.util.ArrayList<>();
+                                java.util.List<org.polarsys.capella.core.data.pa.PhysicalComponent> allBehaviorPCs = new java.util.ArrayList<>();
 
                                 org.eclipse.emf.common.util.TreeIterator<EObject> it = pa.eAllContents();
                                 while (it.hasNext()) {
                                     EObject obj = it.next();
                                     if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
-                                        org.polarsys.capella.core.data.pa.PhysicalComponent pc =
-                                                (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                                        org.polarsys.capella.core.data.pa.PhysicalComponent pc = (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
                                         if (pc.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE) {
                                             allNodePCs.add(pc);
-                                        } else if (pc.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR) {
+                                        } else if (pc
+                                                .getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR) {
                                             allBehaviorPCs.add(pc);
                                         }
                                     }
@@ -892,30 +910,37 @@ public class DiagramDelegator {
                                         + allBehaviorPCs.size() + " Behavior PCs");
 
                                 // Log what Sirius sync already placed on the diagram
-                                System.out.println("[JAVA] PAB: Sirius sync placed " + diagram.getOwnedDiagramElements().size()
-                                        + " elements at diagram root");
-                                for (org.eclipse.sirius.diagram.DDiagramElement rootDE : diagram.getOwnedDiagramElements()) {
+                                System.out.println(
+                                        "[JAVA] PAB: Sirius sync placed " + diagram.getOwnedDiagramElements().size()
+                                                + " elements at diagram root");
+                                for (org.eclipse.sirius.diagram.DDiagramElement rootDE : diagram
+                                        .getOwnedDiagramElements()) {
                                     String targetName = "?";
                                     if (rootDE.getTarget() != null) {
                                         try {
-                                            org.eclipse.emf.ecore.EStructuralFeature nf = rootDE.getTarget().eClass().getEStructuralFeature("name");
-                                            if (nf != null) targetName = String.valueOf(rootDE.getTarget().eGet(nf));
-                                        } catch (Exception e) {}
+                                            org.eclipse.emf.ecore.EStructuralFeature nf = rootDE.getTarget().eClass()
+                                                    .getEStructuralFeature("name");
+                                            if (nf != null)
+                                                targetName = String.valueOf(rootDE.getTarget().eGet(nf));
+                                        } catch (Exception e) {
+                                        }
                                     }
-                                    System.out.println("[JAVA] PAB:   root element: " + rootDE.getClass().getSimpleName()
+                                    System.out.println("[JAVA] PAB:   root element: "
+                                            + rootDE.getClass().getSimpleName()
                                             + " -> " + targetName + " (mapping: "
-                                            + (rootDE.getMapping() != null ? rootDE.getMapping().getName() : "null") + ")");
+                                            + (rootDE.getMapping() != null ? rootDE.getMapping().getName() : "null")
+                                            + ")");
                                 }
 
                                 // 1. Find or create Node PC containers and register in containerMap
                                 for (org.polarsys.capella.core.data.pa.PhysicalComponent nodePC : allNodePCs) {
                                     if (!nodePC.getRepresentingParts().isEmpty()) {
-                                        org.polarsys.capella.core.data.cs.Part part =
-                                                nodePC.getRepresentingParts().get(0);
+                                        org.polarsys.capella.core.data.cs.Part part = nodePC.getRepresentingParts()
+                                                .get(0);
 
                                         // Check if Sirius sync already placed it
-                                        org.eclipse.sirius.diagram.DDiagramElement existingDE =
-                                                DiagramServices.findDiagramElementRecursive(
+                                        org.eclipse.sirius.diagram.DDiagramElement existingDE = DiagramServices
+                                                .findDiagramElementRecursive(
                                                         diagram.getOwnedDiagramElements(), part);
                                         if (existingDE == null) {
                                             existingDE = DiagramServices.findDiagramElementRecursive(
@@ -924,8 +949,7 @@ public class DiagramDelegator {
 
                                         if (existingDE instanceof org.eclipse.sirius.diagram.DNodeContainer) {
                                             // Already placed by Sirius sync - just track it
-                                            org.eclipse.sirius.diagram.DNodeContainer nodeDNC =
-                                                    (org.eclipse.sirius.diagram.DNodeContainer) existingDE;
+                                            org.eclipse.sirius.diagram.DNodeContainer nodeDNC = (org.eclipse.sirius.diagram.DNodeContainer) existingDE;
                                             containerMap.put(part, nodeDNC);
                                             containerMap.put(nodePC, nodeDNC);
                                             createdElements.add(nodeDNC);
@@ -933,8 +957,8 @@ public class DiagramDelegator {
                                                     + nodePC.getName() + "' on diagram, tracked in containerMap");
                                         } else {
                                             // Not yet on diagram - create it
-                                            org.eclipse.sirius.diagram.DNodeContainer de =
-                                                    DiagramServices.createContainerNested(session, diagramName, null, part, "PAB_PC");
+                                            org.eclipse.sirius.diagram.DNodeContainer de = DiagramServices
+                                                    .createContainerNested(session, diagramName, null, part, "PAB_PC");
                                             if (de != null) {
                                                 containerMap.put(part, de);
                                                 containerMap.put(nodePC, de);
@@ -949,32 +973,39 @@ public class DiagramDelegator {
                                 // 2. For each Behaviour PC, MOVE it inside its parent Node PC container
                                 for (org.polarsys.capella.core.data.pa.PhysicalComponent behaviorPC : allBehaviorPCs) {
                                     if (!behaviorPC.getRepresentingParts().isEmpty()) {
-                                        org.polarsys.capella.core.data.cs.Part part =
-                                                behaviorPC.getRepresentingParts().get(0);
+                                        org.polarsys.capella.core.data.cs.Part part = behaviorPC.getRepresentingParts()
+                                                .get(0);
 
                                         // Find parent Node PC via multiple strategies
                                         org.polarsys.capella.core.data.pa.PhysicalComponent parentNodePC = null;
 
                                         // Strategy 1: Check physical ownership
-                                        if (behaviorPC.eContainer() instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
-                                            org.polarsys.capella.core.data.pa.PhysicalComponent parentPC =
-                                                    (org.polarsys.capella.core.data.pa.PhysicalComponent) behaviorPC.eContainer();
-                                            if (parentPC.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE) {
+                                        if (behaviorPC
+                                                .eContainer() instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                                            org.polarsys.capella.core.data.pa.PhysicalComponent parentPC = (org.polarsys.capella.core.data.pa.PhysicalComponent) behaviorPC
+                                                    .eContainer();
+                                            if (parentPC
+                                                    .getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE) {
                                                 parentNodePC = parentPC;
-                                                System.out.println("[JAVA] PAB: Found parent via ownership: " + parentPC.getName());
+                                                System.out.println("[JAVA] PAB: Found parent via ownership: "
+                                                        + parentPC.getName());
                                             }
                                         }
 
                                         // Strategy 2: Check Part deployment links
                                         if (parentNodePC == null) {
-                                            for (org.polarsys.capella.core.data.cs.AbstractDeploymentLink link : part.getDeployingLinks()) {
+                                            for (org.polarsys.capella.core.data.cs.AbstractDeploymentLink link : part
+                                                    .getDeployingLinks()) {
                                                 if (link != null && link.getLocation() != null) {
                                                     EObject location = link.getLocation();
                                                     if (location instanceof org.polarsys.capella.core.data.cs.Part) {
-                                                        EObject type = ((org.polarsys.capella.core.data.cs.Part) location).getAbstractType();
+                                                        EObject type = ((org.polarsys.capella.core.data.cs.Part) location)
+                                                                .getAbstractType();
                                                         if (type instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
                                                             parentNodePC = (org.polarsys.capella.core.data.pa.PhysicalComponent) type;
-                                                            System.out.println("[JAVA] PAB: Found parent via Part deployingLinks: " + parentNodePC.getName());
+                                                            System.out.println(
+                                                                    "[JAVA] PAB: Found parent via Part deployingLinks: "
+                                                                            + parentNodePC.getName());
                                                         }
                                                     }
                                                     break;
@@ -984,17 +1015,21 @@ public class DiagramDelegator {
 
                                         // Strategy 3: Check PA-level deployment links
                                         if (parentNodePC == null) {
-                                            for (org.polarsys.capella.core.data.cs.AbstractDeploymentLink link : pa.getOwnedDeployments()) {
+                                            for (org.polarsys.capella.core.data.cs.AbstractDeploymentLink link : pa
+                                                    .getOwnedDeployments()) {
                                                 if (link instanceof org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink) {
-                                                    org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink dl =
-                                                            (org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink) link;
-                                                    if (dl.getDeployedElement() == part || dl.getDeployedElement() == behaviorPC) {
+                                                    org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink dl = (org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink) link;
+                                                    if (dl.getDeployedElement() == part
+                                                            || dl.getDeployedElement() == behaviorPC) {
                                                         EObject location = dl.getLocation();
                                                         if (location instanceof org.polarsys.capella.core.data.cs.Part) {
-                                                            EObject type = ((org.polarsys.capella.core.data.cs.Part) location).getAbstractType();
+                                                            EObject type = ((org.polarsys.capella.core.data.cs.Part) location)
+                                                                    .getAbstractType();
                                                             if (type instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
                                                                 parentNodePC = (org.polarsys.capella.core.data.pa.PhysicalComponent) type;
-                                                                System.out.println("[JAVA] PAB: Found parent via PA deployment: " + parentNodePC.getName());
+                                                                System.out.println(
+                                                                        "[JAVA] PAB: Found parent via PA deployment: "
+                                                                                + parentNodePC.getName());
                                                             }
                                                         }
                                                         break;
@@ -1005,19 +1040,23 @@ public class DiagramDelegator {
 
                                         // Strategy 4: Scan ALL deployment links in the model tree
                                         if (parentNodePC == null) {
-                                            org.eclipse.emf.common.util.TreeIterator<EObject> deployIt = pa.eAllContents();
+                                            org.eclipse.emf.common.util.TreeIterator<EObject> deployIt = pa
+                                                    .eAllContents();
                                             while (deployIt.hasNext() && parentNodePC == null) {
                                                 EObject dObj = deployIt.next();
                                                 if (dObj instanceof org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink) {
-                                                    org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink dl =
-                                                            (org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink) dObj;
-                                                    if (dl.getDeployedElement() == part || dl.getDeployedElement() == behaviorPC) {
+                                                    org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink dl = (org.polarsys.capella.core.data.pa.deployment.PartDeploymentLink) dObj;
+                                                    if (dl.getDeployedElement() == part
+                                                            || dl.getDeployedElement() == behaviorPC) {
                                                         EObject location = dl.getLocation();
                                                         if (location instanceof org.polarsys.capella.core.data.cs.Part) {
-                                                            EObject type = ((org.polarsys.capella.core.data.cs.Part) location).getAbstractType();
+                                                            EObject type = ((org.polarsys.capella.core.data.cs.Part) location)
+                                                                    .getAbstractType();
                                                             if (type instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
                                                                 parentNodePC = (org.polarsys.capella.core.data.pa.PhysicalComponent) type;
-                                                                System.out.println("[JAVA] PAB: Found parent via model tree scan: " + parentNodePC.getName());
+                                                                System.out.println(
+                                                                        "[JAVA] PAB: Found parent via model tree scan: "
+                                                                                + parentNodePC.getName());
                                                             }
                                                         }
                                                     }
@@ -1026,20 +1065,23 @@ public class DiagramDelegator {
                                         }
 
                                         System.out.println("[JAVA] PAB: Behavior PC '" + behaviorPC.getName()
-                                                + "' -> parentNodePC: " + (parentNodePC != null ? parentNodePC.getName() : "NULL"));
+                                                + "' -> parentNodePC: "
+                                                + (parentNodePC != null ? parentNodePC.getName() : "NULL"));
 
                                         // Look up parent container from our map
                                         org.eclipse.sirius.diagram.DNodeContainer parentContainer = null;
                                         if (parentNodePC != null) {
                                             parentContainer = containerMap.get(parentNodePC);
-                                            if (parentContainer == null && !parentNodePC.getRepresentingParts().isEmpty()) {
-                                                parentContainer = containerMap.get(parentNodePC.getRepresentingParts().get(0));
+                                            if (parentContainer == null
+                                                    && !parentNodePC.getRepresentingParts().isEmpty()) {
+                                                parentContainer = containerMap
+                                                        .get(parentNodePC.getRepresentingParts().get(0));
                                             }
                                         }
 
                                         // Check if Sirius sync already created a diagram element for this Behavior PC
-                                        org.eclipse.sirius.diagram.DDiagramElement existingDE =
-                                                DiagramServices.findDiagramElementRecursive(
+                                        org.eclipse.sirius.diagram.DDiagramElement existingDE = DiagramServices
+                                                .findDiagramElementRecursive(
                                                         diagram.getOwnedDiagramElements(), part);
                                         if (existingDE == null) {
                                             existingDE = DiagramServices.findDiagramElementRecursive(
@@ -1048,11 +1090,12 @@ public class DiagramDelegator {
 
                                         org.eclipse.sirius.diagram.DDiagramElement de = null;
 
-                                        if (existingDE instanceof org.eclipse.sirius.diagram.DNodeContainer && parentContainer != null) {
+                                        if (existingDE instanceof org.eclipse.sirius.diagram.DNodeContainer
+                                                && parentContainer != null) {
                                             // REMOVE existing element from Sirius sync (it has wrong PAB_PC mapping)
-                                            // and CREATE a new one with correct PAB_Deployment mapping inside the Node PC
-                                            org.eclipse.sirius.diagram.DNodeContainer existingContainer =
-                                                    (org.eclipse.sirius.diagram.DNodeContainer) existingDE;
+                                            // and CREATE a new one with correct PAB_Deployment mapping inside the Node
+                                            // PC
+                                            org.eclipse.sirius.diagram.DNodeContainer existingContainer = (org.eclipse.sirius.diagram.DNodeContainer) existingDE;
                                             EObject currentParent = existingDE.eContainer();
 
                                             // Remove the mis-mapped element from its current location
@@ -1064,34 +1107,38 @@ public class DiagramDelegator {
                                                         .getOwnedDiagramElements().remove(existingDE);
                                             }
 
-                                            // Create new element with PAB_Deployment mapping (correct for deployed BPCs)
-                                            org.eclipse.sirius.diagram.description.ContainerMapping deployMapping =
-                                                    DiagramServices.findContainerMapping(diagram, "PAB_Deployment", true);
+                                            // Create new element with PAB_Deployment mapping (correct for deployed
+                                            // BPCs)
+                                            org.eclipse.sirius.diagram.description.ContainerMapping deployMapping = DiagramServices
+                                                    .findContainerMapping(diagram, "PAB_Deployment", true);
                                             if (deployMapping != null) {
-                                                org.eclipse.sirius.diagram.DNodeContainer deployContainer =
-                                                        org.eclipse.sirius.diagram.DiagramFactory.eINSTANCE.createDNodeContainer();
+                                                org.eclipse.sirius.diagram.DNodeContainer deployContainer = org.eclipse.sirius.diagram.DiagramFactory.eINSTANCE
+                                                        .createDNodeContainer();
                                                 deployContainer.setTarget(part);
                                                 deployContainer.setActualMapping(deployMapping);
                                                 deployContainer.setVisible(true);
                                                 DiagramServices.initializeStyle(deployContainer, deployMapping);
                                                 parentContainer.getOwnedDiagramElements().add(deployContainer);
                                                 de = deployContainer;
-                                                System.out.println("[JAVA] PAB: ✅ REPLACED with PAB_Deployment mapping: '"
-                                                        + behaviorPC.getName() + "' inside Node PC '"
-                                                        + parentNodePC.getName() + "'");
+                                                System.out
+                                                        .println("[JAVA] PAB: ✅ REPLACED with PAB_Deployment mapping: '"
+                                                                + behaviorPC.getName() + "' inside Node PC '"
+                                                                + parentNodePC.getName() + "'");
                                             } else {
                                                 // Fallback: re-add existing element (better than losing it)
                                                 parentContainer.getOwnedDiagramElements().add(existingContainer);
                                                 de = existingContainer;
-                                                System.out.println("[JAVA] PAB: ⚠️ PAB_Deployment mapping not found, moved with PAB_PC mapping");
+                                                System.out.println(
+                                                        "[JAVA] PAB: ⚠️ PAB_Deployment mapping not found, moved with PAB_PC mapping");
                                             }
                                         } else if (parentContainer != null) {
-                                            // No existing element - create fresh with PAB_Deployment mapping inside parent
-                                            org.eclipse.sirius.diagram.description.ContainerMapping deployMapping =
-                                                    DiagramServices.findContainerMapping(diagram, "PAB_Deployment", true);
+                                            // No existing element - create fresh with PAB_Deployment mapping inside
+                                            // parent
+                                            org.eclipse.sirius.diagram.description.ContainerMapping deployMapping = DiagramServices
+                                                    .findContainerMapping(diagram, "PAB_Deployment", true);
                                             if (deployMapping != null) {
-                                                org.eclipse.sirius.diagram.DNodeContainer newContainer =
-                                                        org.eclipse.sirius.diagram.DiagramFactory.eINSTANCE.createDNodeContainer();
+                                                org.eclipse.sirius.diagram.DNodeContainer newContainer = org.eclipse.sirius.diagram.DiagramFactory.eINSTANCE
+                                                        .createDNodeContainer();
                                                 newContainer.setTarget(part);
                                                 newContainer.setActualMapping(deployMapping);
                                                 newContainer.setVisible(true);
@@ -1114,7 +1161,8 @@ public class DiagramDelegator {
                                             createdElements.add(de);
                                             if (de instanceof org.eclipse.sirius.diagram.DNodeContainer) {
                                                 containerMap.put(part, (org.eclipse.sirius.diagram.DNodeContainer) de);
-                                                containerMap.put(behaviorPC, (org.eclipse.sirius.diagram.DNodeContainer) de);
+                                                containerMap.put(behaviorPC,
+                                                        (org.eclipse.sirius.diagram.DNodeContainer) de);
                                             }
                                         }
                                     }
@@ -1125,24 +1173,24 @@ public class DiagramDelegator {
                                 while (it.hasNext()) {
                                     EObject obj = it.next();
                                     if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
-                                        org.polarsys.capella.core.data.pa.PhysicalComponent pc =
-                                                (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
-                                        for (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation alloc :
-                                                pc.getOwnedFunctionalAllocation()) {
-                                            if (alloc.getTargetElement() instanceof org.polarsys.capella.core.data.pa.PhysicalFunction) {
-                                                org.polarsys.capella.core.data.pa.PhysicalFunction pf =
-                                                        (org.polarsys.capella.core.data.pa.PhysicalFunction) alloc
-                                                                .getTargetElement();
+                                        org.polarsys.capella.core.data.pa.PhysicalComponent pc = (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                                        for (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation alloc : pc
+                                                .getOwnedFunctionalAllocation()) {
+                                            if (alloc
+                                                    .getTargetElement() instanceof org.polarsys.capella.core.data.pa.PhysicalFunction) {
+                                                org.polarsys.capella.core.data.pa.PhysicalFunction pf = (org.polarsys.capella.core.data.pa.PhysicalFunction) alloc
+                                                        .getTargetElement();
 
                                                 // Find parent PC container from map
-                                                org.eclipse.sirius.diagram.DNodeContainer pcContainer = containerMap.get(pc);
+                                                org.eclipse.sirius.diagram.DNodeContainer pcContainer = containerMap
+                                                        .get(pc);
                                                 if (pcContainer == null && !pc.getRepresentingParts().isEmpty()) {
                                                     pcContainer = containerMap.get(pc.getRepresentingParts().get(0));
                                                 }
 
                                                 // Check if function already exists on diagram
-                                                org.eclipse.sirius.diagram.DDiagramElement existingFuncDE =
-                                                        DiagramServices.findDiagramElementRecursive(
+                                                org.eclipse.sirius.diagram.DDiagramElement existingFuncDE = DiagramServices
+                                                        .findDiagramElementRecursive(
                                                                 diagram.getOwnedDiagramElements(), pf);
 
                                                 org.eclipse.sirius.diagram.DDiagramElement de = null;
@@ -1165,7 +1213,8 @@ public class DiagramDelegator {
                                                     de = existingFuncDE;
                                                 } else if (pcContainer != null) {
                                                     // Create fresh inside parent
-                                                    de = DiagramServices.createNodeNestedInContainer(session, diagramName,
+                                                    de = DiagramServices.createNodeNestedInContainer(session,
+                                                            diagramName,
                                                             pcContainer, pf, "PAB Physical Function");
                                                 } else {
                                                     // Fallback
@@ -1196,7 +1245,8 @@ public class DiagramDelegator {
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
                                 DiagramServices.visualizeExistingExchanges(session, diagramName);
                                 DiagramServices.forceRefreshDiagram(session, diagramName);
-                                if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                                if (!ExecutionHelper.isDeferSave())
+                                    session.save(new NullProgressMonitor());
                                 result[0] = "SUCCESS: " + (diagramAlreadyExists ? "Updated" : "Created")
                                         + " PAB diagram '" + diagramName + "'.";
                             } catch (Exception e) {
@@ -1211,7 +1261,8 @@ public class DiagramDelegator {
                         }
                     });
 
-                    // Open editor directly (NO final DialectManager.refresh - it undoes manual nesting)
+                    // Open editor directly (NO final DialectManager.refresh - it undoes manual
+                    // nesting)
                     // Same pattern as successful SAB diagram creation
                     if (result[0] != null && result[0].startsWith("SUCCESS")) {
                         org.eclipse.sirius.diagram.DDiagram pabDiagram = DiagramServices.getAbstractDDiagram(session,

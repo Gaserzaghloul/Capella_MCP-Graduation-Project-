@@ -239,12 +239,12 @@ class ControlLayerEngine:
 
         # ══ MEDIUM PRIORITY: Tool call limits (prevent infinite loops) ══════════
         MAX_CALLS = {
-            "create_node_pc": 25,
-            "create_behaviour_node_pc": 25,
-            "create_physical_link": 40,
-            "create_logical_component": 25,
-            "create_system_function": 25,
-            "deploy_behavior_pc": 25,
+            "create_node_pc": 100,
+            "create_behaviour_node_pc": 100,
+            "create_physical_link": 100,
+            "create_logical_component": 100,
+            "create_system_function": 100,
+            "deploy_behavior_pc": 100,
         }
         if tool_name in MAX_CALLS:
             call_count = s["tool_call_counts"].get(tool_name, 0)
