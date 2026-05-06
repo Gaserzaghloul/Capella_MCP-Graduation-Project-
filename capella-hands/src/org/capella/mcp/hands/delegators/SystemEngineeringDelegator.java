@@ -122,6 +122,18 @@ public class SystemEngineeringDelegator {
                                         return;
                                     }
 
+                                    org.polarsys.capella.core.data.ctx.SystemComponent existingActor = ModelHelper
+                                            .findSystemComponentByName(sa, name);
+                                    if (existingActor != null) {
+                                        if (existingActor.isActor()) {
+                                            result[0] = "SUCCESS: System Actor '" + name + "' already exists.";
+                                            return;
+                                        } else {
+                                            result[0] = "ERROR: A System Component named '" + name + "' already exists and is not an actor.";
+                                            return;
+                                        }
+                                    }
+
                                     // 1. Create/Get ActorPkg (as a SystemComponentPkg)
                                     org.polarsys.capella.core.data.ctx.SystemComponentPkg actorPkg = ModelHelper
                                             .getOrCreateSystemActorPkg(sa);
@@ -185,6 +197,18 @@ public class SystemEngineeringDelegator {
                                         return;
                                     }
 
+                                    org.polarsys.capella.core.data.ctx.SystemComponent existingComponent = ModelHelper
+                                            .findSystemComponentByName(sa, name);
+                                    if (existingComponent != null) {
+                                        if (!existingComponent.isActor()) {
+                                            result[0] = "SUCCESS: System Component '" + name + "' already exists.";
+                                            return;
+                                        } else {
+                                            result[0] = "ERROR: A System Actor named '" + name + "' already exists.";
+                                            return;
+                                        }
+                                    }
+
                                     // 1. Create the Semantic Element (Type)
                                     org.polarsys.capella.core.data.ctx.SystemComponent component = org.polarsys.capella.core.data.ctx.CtxFactory.eINSTANCE
                                             .createSystemComponent();
@@ -230,6 +254,13 @@ public class SystemEngineeringDelegator {
                                     org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper
                                             .findSystemAnalysis(project);
                                     if (sa != null) {
+                                        org.polarsys.capella.core.data.ctx.SystemFunction existingFn = ModelHelper
+                                                .findSystemFunctionByName(sa, name);
+                                        if (existingFn != null) {
+                                            result[0] = "SUCCESS: System Function '" + name + "' already exists.";
+                                            return;
+                                        }
+
                                         org.polarsys.capella.core.data.ctx.SystemFunction function = org.polarsys.capella.core.data.ctx.CtxFactory.eINSTANCE
                                                 .createSystemFunction();
                                         function.setName(name);
@@ -237,6 +268,7 @@ public class SystemEngineeringDelegator {
                                         org.polarsys.capella.core.data.ctx.SystemFunction rootSF = ModelHelper
                                                 .getRootSystemFunction(sa);
                                         rootSF.getOwnedFunctions().add(function);
+                                        result[0] = "SUCCESS: Created System Function '" + name + "'.";
                                     }
                     });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
@@ -276,18 +308,30 @@ public class SystemEngineeringDelegator {
                                                 .findSystemComponentByName(sa, componentName);
 
                                         if (sf != null && sc != null) {
-                                            org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation alloc = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
-                                                    .createComponentFunctionalAllocation();
-                                            alloc.setTargetElement(sf);
-                                            alloc.setSourceElement(sc);
-                                            sc.getOwnedFunctionalAllocation().add(alloc);
-                                            result[0] = "SUCCESS: Allocated System Function '" + functionName
-                                                    + "' to '" + componentName + "'.";
+                                            // Check if already allocated
+                                            boolean alreadyAllocated = false;
+                                            for (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation a : sc.getOwnedFunctionalAllocation()) {
+                                                if (a.getTargetElement() == sf) {
+                                                    alreadyAllocated = true;
+                                                    break;
+                                                }
+                                            }
+                                            if (alreadyAllocated) {
+                                                result[0] = "SUCCESS: System Function '" + functionName + "' is already allocated to '" + componentName + "'.";
+                                            } else {
+                                                org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation alloc = org.polarsys.capella.core.data.fa.FaFactory.eINSTANCE
+                                                        .createComponentFunctionalAllocation();
+                                                alloc.setTargetElement(sf);
+                                                alloc.setSourceElement(sc);
+                                                sc.getOwnedFunctionalAllocation().add(alloc);
+                                                result[0] = "SUCCESS: Allocated System Function '" + functionName
+                                                        + "' to '" + componentName + "'.";
+                                            }
                                         } else {
                                             result[0] = "ERROR: Could not find "
                                                     + (sf == null ? "System Function '" + functionName + "'" : "")
                                                     + (sf == null && sc == null ? " or " : "")
-                                                    + (sc == null ? "System Actor '" + componentName + "'" : "");
+                                                    + (sc == null ? "System Component/Actor '" + componentName + "'" : "");
                                         }
                                     } else {
                                         result[0] = "ERROR: System Analysis layer not found.";

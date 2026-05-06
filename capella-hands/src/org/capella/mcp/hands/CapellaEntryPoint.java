@@ -132,6 +132,180 @@ public class CapellaEntryPoint {
         return "STATUS: Active session found: " + session.getID() + "\n" + SessionHelper.listOpenSessions();
     }
     
+    public String getModelElements() {
+        return timedExecute("get_model_elements", () -> {
+            java.util.Collection<org.eclipse.sirius.business.api.session.Session> sessions = org.eclipse.sirius.business.api.session.SessionManager.INSTANCE.getSessions();
+            if (sessions == null || sessions.isEmpty()) return "ERROR: No active session.";
+            org.eclipse.sirius.business.api.session.Session session = sessions.iterator().next();
+            
+            org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
+            if (project == null) return "ERROR: Project not found.";
+            
+            // Collect SA
+            java.util.List<String> saActors = new java.util.ArrayList<>();
+            java.util.List<String> saComps = new java.util.ArrayList<>();
+            java.util.List<String> saFuncs = new java.util.ArrayList<>();
+            java.util.List<String> saFx = new java.util.ArrayList<>();
+            java.util.List<String> saCx = new java.util.ArrayList<>();
+            java.util.List<String> saAlloc = new java.util.ArrayList<>();
+            org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
+            if (sa != null) {
+                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> it = sa.eAllContents();
+                while (it.hasNext()) {
+                    org.eclipse.emf.ecore.EObject obj = it.next();
+                    if (obj instanceof org.polarsys.capella.core.data.ctx.SystemComponent) {
+                        org.polarsys.capella.core.data.ctx.SystemComponent sc = (org.polarsys.capella.core.data.ctx.SystemComponent) obj;
+                        if (sc.isActor()) saActors.add("\"" + sc.getName() + "\"");
+                        else saComps.add("\"" + sc.getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.ctx.SystemFunction) {
+                        saFuncs.add("\"" + ((org.polarsys.capella.core.data.ctx.SystemFunction)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.FunctionalExchange) {
+                        saFx.add("\"" + ((org.polarsys.capella.core.data.fa.FunctionalExchange)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.ComponentExchange) {
+                        saCx.add("\"" + ((org.polarsys.capella.core.data.fa.ComponentExchange)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation) {
+                        org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation a = (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation) obj;
+                        if (a.getTargetElement() instanceof org.polarsys.capella.core.data.capellacore.NamedElement && a.getSourceElement() instanceof org.polarsys.capella.core.data.capellacore.NamedElement) {
+                            saAlloc.add("\"" + ((org.polarsys.capella.core.data.capellacore.NamedElement)a.getTargetElement()).getName() + "->" + ((org.polarsys.capella.core.data.capellacore.NamedElement)a.getSourceElement()).getName() + "\"");
+                        }
+                    }
+                }
+            }
+            
+            // Collect LA
+            java.util.List<String> laComps = new java.util.ArrayList<>();
+            java.util.List<String> laFuncs = new java.util.ArrayList<>();
+            java.util.List<String> laFx = new java.util.ArrayList<>();
+            java.util.List<String> laCx = new java.util.ArrayList<>();
+            java.util.List<String> laAlloc = new java.util.ArrayList<>();
+            org.polarsys.capella.core.data.la.LogicalArchitecture la = ModelHelper.findLogicalArchitecture(project);
+            if (la != null) {
+                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> it = la.eAllContents();
+                while (it.hasNext()) {
+                    org.eclipse.emf.ecore.EObject obj = it.next();
+                    if (obj instanceof org.polarsys.capella.core.data.la.LogicalComponent) {
+                        laComps.add("\"" + ((org.polarsys.capella.core.data.la.LogicalComponent)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.la.LogicalFunction) {
+                        laFuncs.add("\"" + ((org.polarsys.capella.core.data.la.LogicalFunction)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.FunctionalExchange) {
+                        laFx.add("\"" + ((org.polarsys.capella.core.data.fa.FunctionalExchange)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.ComponentExchange) {
+                        laCx.add("\"" + ((org.polarsys.capella.core.data.fa.ComponentExchange)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation) {
+                        org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation a = (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation) obj;
+                        if (a.getTargetElement() instanceof org.polarsys.capella.core.data.capellacore.NamedElement && a.getSourceElement() instanceof org.polarsys.capella.core.data.capellacore.NamedElement) {
+                            laAlloc.add("\"" + ((org.polarsys.capella.core.data.capellacore.NamedElement)a.getTargetElement()).getName() + "->" + ((org.polarsys.capella.core.data.capellacore.NamedElement)a.getSourceElement()).getName() + "\"");
+                        }
+                    }
+                }
+            }
+            
+            // Collect PA
+            java.util.List<String> paNodeComps = new java.util.ArrayList<>();
+            java.util.List<String> paBehavComps = new java.util.ArrayList<>();
+            java.util.List<String> paFuncs = new java.util.ArrayList<>();
+            java.util.List<String> paFx = new java.util.ArrayList<>();
+            java.util.List<String> paCx = new java.util.ArrayList<>();
+            java.util.List<String> paLinks = new java.util.ArrayList<>();
+            java.util.List<String> paAlloc = new java.util.ArrayList<>();
+            org.polarsys.capella.core.data.pa.PhysicalArchitecture pa = ModelHelper.findPhysicalArchitecture(project);
+            if (pa != null) {
+                org.eclipse.emf.common.util.TreeIterator<org.eclipse.emf.ecore.EObject> it = pa.eAllContents();
+                while (it.hasNext()) {
+                    org.eclipse.emf.ecore.EObject obj = it.next();
+                    if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                        org.polarsys.capella.core.data.pa.PhysicalComponent pc = (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                        if (pc.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.NODE) {
+                            paNodeComps.add("\"" + pc.getName() + "\"");
+                        } else if (pc.getNature() == org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR) {
+                            paBehavComps.add("\"" + pc.getName() + "\"");
+                        }
+                    } else if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalFunction) {
+                        paFuncs.add("\"" + ((org.polarsys.capella.core.data.pa.PhysicalFunction)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.FunctionalExchange) {
+                        paFx.add("\"" + ((org.polarsys.capella.core.data.fa.FunctionalExchange)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.ComponentExchange) {
+                        paCx.add("\"" + ((org.polarsys.capella.core.data.fa.ComponentExchange)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.cs.PhysicalLink) {
+                        paLinks.add("\"" + ((org.polarsys.capella.core.data.cs.PhysicalLink)obj).getName() + "\"");
+                    } else if (obj instanceof org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation) {
+                        org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation a = (org.polarsys.capella.core.data.fa.ComponentFunctionalAllocation) obj;
+                        if (a.getTargetElement() instanceof org.polarsys.capella.core.data.capellacore.NamedElement && a.getSourceElement() instanceof org.polarsys.capella.core.data.capellacore.NamedElement) {
+                            paAlloc.add("\"" + ((org.polarsys.capella.core.data.capellacore.NamedElement)a.getTargetElement()).getName() + "->" + ((org.polarsys.capella.core.data.capellacore.NamedElement)a.getSourceElement()).getName() + "\"");
+                        }
+                    }
+                }
+            }
+
+            // Collect Diagrams
+            java.util.List<String> saDiagrams = new java.util.ArrayList<>();
+            java.util.List<String> laDiagrams = new java.util.ArrayList<>();
+            java.util.List<String> paDiagrams = new java.util.ArrayList<>();
+            
+            java.util.Collection<org.eclipse.sirius.viewpoint.DRepresentation> representations = org.eclipse.sirius.business.api.dialect.DialectManager.INSTANCE.getAllRepresentations(session);
+            for (org.eclipse.sirius.viewpoint.DRepresentation rep : representations) {
+                if (rep instanceof org.eclipse.sirius.diagram.DSemanticDiagram) {
+                    org.eclipse.sirius.diagram.DSemanticDiagram diagram = (org.eclipse.sirius.diagram.DSemanticDiagram) rep;
+                    String dName = diagram.getName();
+                    String dType = diagram.getDescription().getName();
+                    
+                    java.util.List<String> elements = new java.util.ArrayList<>();
+                    for (org.eclipse.sirius.diagram.DDiagramElement de : diagram.getDiagramElements()) {
+                        if (de.isVisible() && de.getTarget() instanceof org.polarsys.capella.core.data.capellacore.NamedElement) {
+                            String targetName = ((org.polarsys.capella.core.data.capellacore.NamedElement) de.getTarget()).getName();
+                            if (targetName != null && !targetName.isEmpty() && !elements.contains("\"" + targetName + "\"")) {
+                                elements.add("\"" + targetName + "\"");
+                            }
+                        }
+                    }
+                    String diagJson = "{" +
+                        "\"name\": \"" + dName + "\"," +
+                        "\"type\": \"" + dType + "\"," +
+                        "\"elements\": [" + String.join(",", elements) + "]" +
+                    "}";
+                    
+                    if (dType.contains("System Architecture Blank") || dType.contains("System Data Flow Blank")) {
+                        saDiagrams.add(diagJson);
+                    } else if (dType.contains("Logical Architecture Blank") || dType.contains("Logical Data Flow Blank")) {
+                        laDiagrams.add(diagJson);
+                    } else if (dType.contains("Physical Architecture Blank") || dType.contains("Physical Data Flow Blank")) {
+                        paDiagrams.add(diagJson);
+                    }
+                }
+            }
+
+            return "{" +
+                "\"SA\": {" +
+                    "\"actors\": [" + String.join(",", saActors) + "]," +
+                    "\"components\": [" + String.join(",", saComps) + "]," +
+                    "\"functions\": [" + String.join(",", saFuncs) + "]," +
+                    "\"functional_exchanges\": [" + String.join(",", saFx) + "]," +
+                    "\"component_exchanges\": [" + String.join(",", saCx) + "]," +
+                    "\"allocations\": [" + String.join(",", saAlloc) + "]," +
+                    "\"diagrams\": [" + String.join(",", saDiagrams) + "]" +
+                "}," +
+                "\"LA\": {" +
+                    "\"components\": [" + String.join(",", laComps) + "]," +
+                    "\"functions\": [" + String.join(",", laFuncs) + "]," +
+                    "\"functional_exchanges\": [" + String.join(",", laFx) + "]," +
+                    "\"component_exchanges\": [" + String.join(",", laCx) + "]," +
+                    "\"allocations\": [" + String.join(",", laAlloc) + "]," +
+                    "\"diagrams\": [" + String.join(",", laDiagrams) + "]" +
+                "}," +
+                "\"PA\": {" +
+                    "\"node_components\": [" + String.join(",", paNodeComps) + "]," +
+                    "\"behavior_components\": [" + String.join(",", paBehavComps) + "]," +
+                    "\"functions\": [" + String.join(",", paFuncs) + "]," +
+                    "\"functional_exchanges\": [" + String.join(",", paFx) + "]," +
+                    "\"component_exchanges\": [" + String.join(",", paCx) + "]," +
+                    "\"physical_links\": [" + String.join(",", paLinks) + "]," +
+                    "\"allocations\": [" + String.join(",", paAlloc) + "]," +
+                    "\"diagrams\": [" + String.join(",", paDiagrams) + "]" +
+                "}" +
+            "}";
+        });
+    }
+    
     public String listOpenSessions() {
         return SessionHelper.listOpenSessions();
     }

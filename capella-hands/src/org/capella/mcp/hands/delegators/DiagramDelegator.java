@@ -226,6 +226,24 @@ public class DiagramDelegator {
                         result[0] = "ERROR: Diagram '" + diagramName + "' not found.";
                         return;
                     }
+
+                    // UNIVERSAL SMART REFRESH: If this is an ARCADIA blank diagram, 
+                    // use the dedicated builders to perform an incremental update.
+                    if (diagram.getDescription() != null) {
+                        String descName = diagram.getDescription().getName();
+                        if ("Logical Architecture Blank".equals(descName)) {
+                            result[0] = createLabDiagram(diagramName, "");
+                            return;
+                        } else if ("System Architecture Blank".equals(descName)) {
+                            result[0] = createSabDiagram(diagramName, "");
+                            return;
+                        } else if ("Physical Architecture Blank".equals(descName)) {
+                            result[0] = createPabDiagram(diagramName, "");
+                            return;
+                        }
+                    }
+
+                    // Fallback for generic diagrams or simple refresh
                     org.polarsys.capella.common.ef.ExecutionManagerRegistry.getInstance()
                         .getExecutionManager(session.getTransactionalEditingDomain())
                         .execute(new org.polarsys.capella.common.ef.command.AbstractCommand() {

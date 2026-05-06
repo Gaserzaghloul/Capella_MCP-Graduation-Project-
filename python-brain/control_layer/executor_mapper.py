@@ -11,6 +11,7 @@ TOOL_TO_JAVA_METHOD = {
     "close_session": ("closeSession", ["name"]),
     "list_sessions": ("listOpenSessions", []),
     "get_model_info": ("getModelInfo", []),
+    "get_model_elements": ("getModelElements", []),
     "refresh_diagrams": ("refreshOpenDiagrams", []),
     
     # SA Layer

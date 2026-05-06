@@ -73,11 +73,15 @@ public final class SabDiagramBuilder {
             org.polarsys.capella.common.ef.ExecutionManagerRegistry.getInstance()
                 .getExecutionManager(session.getTransactionalEditingDomain());
 
-        // Command 1: create blank diagram (triggers Sirius synchronisation)
-        createBlankDiagram(em);
-
-        // Let Sirius async callbacks settle (~1.2 s)
-        pumpEventQueue(1200);
+        org.eclipse.sirius.diagram.DDiagram existing = DiagramServices.getAbstractDDiagram(session, diagramName);
+        if (existing == null) {
+            // Command 1: create blank diagram (triggers Sirius synchronisation)
+            createBlankDiagram(em);
+            // Let Sirius async callbacks settle (~1.2 s)
+            pumpEventQueue(1200);
+        } else {
+            System.out.println("[JAVA] Diagram '" + diagramName + "' already exists. Editing existing diagram instead of creating a new one.");
+        }
 
         // Command 2: populate all elements
         populateDiagram(em);

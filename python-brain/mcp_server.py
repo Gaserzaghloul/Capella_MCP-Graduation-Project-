@@ -201,6 +201,11 @@ async def list_tools() -> list[Tool]:
             inputSchema={"type": "object", "properties": {}}
         ),
         Tool(
+            name="get_model_elements",
+            description="[KNOWLEDGE] Get a JSON dictionary of all existing actors, components, and functions across the System Analysis (SA), Logical Architecture (LA), and Physical Architecture (PA) layers. ALWAYS use this to check for existing elements before creating new ones to avoid duplicates and ensure you reuse components properly.",
+            inputSchema={"type": "object", "properties": {}}
+        ),
+        Tool(
             name="mock_testing_python_testbench",
             description="Mock tool for testbench validation.",
             inputSchema={"type": "object", "properties": {}}
