@@ -576,4 +576,23 @@ public class ModelHelper {
         pkg.getOwnedPhysicalFunctions().add(root);
         return root;
     }
+    /**
+     * Finds the root Physical Component (usually "Physical System").
+     * It is the non-actor component that has no parent PhysicalComponent.
+     */
+    public static org.polarsys.capella.core.data.pa.PhysicalComponent getRootPhysicalComponent(
+            org.polarsys.capella.core.data.pa.PhysicalArchitecture pa) {
+        if (pa == null) return null;
+        org.eclipse.emf.common.util.TreeIterator<EObject> it = pa.eAllContents();
+        while (it.hasNext()) {
+            EObject obj = it.next();
+            if (obj instanceof org.polarsys.capella.core.data.pa.PhysicalComponent) {
+                org.polarsys.capella.core.data.pa.PhysicalComponent pc = (org.polarsys.capella.core.data.pa.PhysicalComponent) obj;
+                if (!pc.isActor() && !(pc.eContainer() instanceof org.polarsys.capella.core.data.pa.PhysicalComponent)) {
+                    return pc;
+                }
+            }
+        }
+        return null;
+    }
 }

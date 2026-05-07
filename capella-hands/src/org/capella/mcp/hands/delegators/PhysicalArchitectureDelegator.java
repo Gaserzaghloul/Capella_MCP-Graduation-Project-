@@ -101,15 +101,18 @@ public class PhysicalArchitectureDelegator {
             component.setName(name);
             component.setNature(org.polarsys.capella.core.data.pa.PhysicalComponentNature.BEHAVIOR);
 
-            org.polarsys.capella.core.data.pa.PhysicalComponentPkg pkg =
-                ModelHelper.getOrCreatePhysicalPkg(pa);
-            pkg.getOwnedPhysicalComponents().add(component);
+            org.polarsys.capella.core.data.pa.PhysicalComponent mainPC = ModelHelper.getRootPhysicalComponent(pa);
+            if (mainPC == null) {
+                result[0] = "ERROR: Root Physical Component (Physical System) not found.";
+                return;
+            }
+            mainPC.getOwnedPhysicalComponents().add(component);
 
             org.polarsys.capella.core.data.cs.Part part =
                 org.polarsys.capella.core.data.cs.CsFactory.eINSTANCE.createPart();
             part.setName(name);
             part.setAbstractType(component);
-            pkg.getOwnedParts().add(part);
+            mainPC.getOwnedFeatures().add(part);
 
             result[0] = "SUCCESS: Created Physical Component and Part '" + name + "'.";
         });
@@ -192,10 +195,13 @@ public class PhysicalArchitectureDelegator {
                         + "' inside '" + parentNodeName
                         + "' on diagram '" + diagramName + "'.";
             } else {
-                org.polarsys.capella.core.data.pa.PhysicalComponentPkg pkg =
-                    ModelHelper.getOrCreatePhysicalPkg(pa);
-                pkg.getOwnedPhysicalComponents().add(component);
-                pkg.getOwnedParts().add(part);
+                org.polarsys.capella.core.data.pa.PhysicalComponent mainPC = ModelHelper.getRootPhysicalComponent(pa);
+                if (mainPC == null) {
+                    result[0] = "ERROR: Root Physical Component (Physical System) not found.";
+                    return;
+                }
+                mainPC.getOwnedPhysicalComponents().add(component);
+                mainPC.getOwnedFeatures().add(part);
                 result[0] = "SUCCESS: Created Node PC '" + name
                         + "' at root level on diagram '" + diagramName + "'.";
             }
