@@ -70,8 +70,8 @@ control_layer = None
 
 @app.list_tools()
 async def list_tools() -> list[Tool]:
-    """List available Capella tools"""
-    return [
+    """List available Capella tools with dynamic rule injection"""
+    tools = [
         # ── PRIORITY 0: CONNECTION CHECK ─────────────────────────────────────────
         Tool(
             name="ping",
@@ -502,8 +502,51 @@ async def list_tools() -> list[Tool]:
                     "exchanges": {"type": "string", "description": "Optional exchanges"}
                 }
             }
+        ),
+        # ── STANDARDS & GUIDELINES ──────────────────────────────────────
+        Tool(
+            name="get_modeling_standards",
+            description="[MANDATORY CHECK] Returns the full text of the MODERN_CAPELLA_STANDARDS.md file. Use this to ensure all your actions follow the Arcadia methodology and MCP safety limits.",
+            inputSchema={"type": "object", "properties": {}}
         )
     ]
+    return inject_standards_notice(tools)
+
+# ── DYNAMIC RULES INJECTION & LIVE RELOAD ──────────────────────────────────
+MODELING_STANDARDS = None
+RULES_FILE_PATH = None
+LAST_MOD_TIME = 0
+
+def reload_standards_if_changed():
+    """Reloads the rules file if its modification time has changed"""
+    global MODELING_STANDARDS, LAST_MOD_TIME
+    if not RULES_FILE_PATH or not os.path.exists(RULES_FILE_PATH):
+        return
+    
+    try:
+        current_mod_time = os.path.getmtime(RULES_FILE_PATH)
+        if current_mod_time > LAST_MOD_TIME:
+            with open(RULES_FILE_PATH, "r", encoding="utf-8") as f:
+                MODELING_STANDARDS = f.read()
+            LAST_MOD_TIME = current_mod_time
+            print(f"[MCP SERVER] Standards reloaded from {RULES_FILE_PATH}", file=sys.stderr)
+    except Exception as e:
+        print(f"[MCP SERVER] Live reload failed: {e}", file=sys.stderr)
+
+def inject_standards_notice(tools_list: list[Tool]) -> list[Tool]:
+    """Appends a mandatory check notice to every tool description if rules are active"""
+    reload_standards_if_changed()
+    if not MODELING_STANDARDS:
+        return tools_list
+    
+    notice = "\n[MANDATORY: Follow standards in get_modeling_standards]"
+    for tool in tools_list:
+        if tool.name != "get_modeling_standards":
+            # Avoid duplicate notices if list_tools is called multiple times
+            if notice not in tool.description:
+                tool.description += notice
+    return tools_list
+
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
@@ -535,6 +578,11 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
     if control_layer is None:
         control_layer = ControlLayerEngine(hands)
+
+    if name == "get_modeling_standards":
+        if MODELING_STANDARDS:
+            return [TextContent(type="text", text=MODELING_STANDARDS)]
+        return [TextContent(type="text", text="ERROR: Modeling standards not loaded. Start server with --rules flag.")]
 
     # 🚀 INSTRUMENTED EXECUTION via Control Layer
     try:
@@ -587,14 +635,41 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         return [TextContent(type="text", text=f"ERROR: {str(e)}")]
 
 async def main():
-    """Main entry point"""
-    global gateway, hands, control_layer
+    """Main entry point with argparse for rules injection"""
+    global gateway, hands, control_layer, MODELING_STANDARDS, RULES_FILE_PATH
+    
+    import argparse
+    parser = argparse.ArgumentParser(description="Capella MCP Server")
+    parser.add_argument("--rules", type=str, help="Path to methodology standards file (e.g. MODERN_CAPELLA_STANDARDS.md)")
+    args, unknown = parser.parse_known_args()
+
+    if args.rules:
+        RULES_FILE_PATH = args.rules
+        print(f"[MCP SERVER] Attempting to load rules from: {args.rules}", file=sys.stderr)
+    else:
+        # 🛡️ FAIL-SAFE FALLBACK: If IDE fails to pass the flag, look in the project root
+        DEFAULT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "MODERN_CAPELLA_STANDARDS.md"))
+        print(f"[MCP SERVER] No --rules flag. Falling back to default: {DEFAULT_PATH}", file=sys.stderr)
+        RULES_FILE_PATH = DEFAULT_PATH
+
+    try:
+        if not os.path.exists(RULES_FILE_PATH):
+            print(f"[MCP SERVER] ERROR: Rules file not found at {RULES_FILE_PATH}", file=sys.stderr)
+        else:
+            with open(RULES_FILE_PATH, "r", encoding="utf-8") as f:
+                MODELING_STANDARDS = f.read()
+            # Initialize modification time for live reload
+            LAST_MOD_TIME = os.path.getmtime(RULES_FILE_PATH)
+            print(f"[MCP SERVER] SUCCESS: {len(MODELING_STANDARDS)} bytes loaded.", file=sys.stderr)
+    except Exception as e:
+        print(f"[MCP SERVER] FATAL: Failed to read rules: {e}", file=sys.stderr)
+
     print("[MCP SERVER] Starting...", file=sys.stderr)
     try:
         gateway = JavaGateway(gateway_parameters=GatewayParameters(port=25333))
         hands = gateway.entry_point
         control_layer = ControlLayerEngine(hands)
-
+        
         # ── JVM WARM-UP ──────────────────────────────────────────────────────
         # Fire rapid pings to force JIT compilation of the Py4J serialization
         # pipeline and Java reflection paths. This eliminates the cold-start
@@ -610,6 +685,7 @@ async def main():
             except Exception as e:
                 print(f"  Ping {i+1}/3: FAILED -> {e}", file=sys.stderr)
         print("[MCP SERVER] Warm-up complete. Ready for Claude.", file=sys.stderr)
+
         async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
             await app.run(read_stream, write_stream, app.create_initialization_options())
     except Exception as e:
