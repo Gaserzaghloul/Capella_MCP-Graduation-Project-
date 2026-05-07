@@ -580,6 +580,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         control_layer = ControlLayerEngine(hands)
 
     if name == "get_modeling_standards":
+        reload_standards_if_changed()
         if MODELING_STANDARDS:
             return [TextContent(type="text", text=MODELING_STANDARDS)]
         return [TextContent(type="text", text="ERROR: Modeling standards not loaded. Start server with --rules flag.")]
