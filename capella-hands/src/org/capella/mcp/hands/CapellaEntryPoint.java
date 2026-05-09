@@ -515,8 +515,8 @@ public class CapellaEntryPoint {
         return timedExecute("setup_sa_layer", () -> systemEngineeringDelegator.setupSaLayer(actors, functions, exchanges));
     }
 
-    public String validateModel() {
-        return timedExecute("validate_model", () -> validationDelegator.validateModel());
+    public String validateModel(String layer) {
+        return timedExecute("validate_model", () -> validationDelegator.validateModel(layer));
     }
 
     // ── Model Cleanup (Security-Scoped) ───────────────────────────────────────

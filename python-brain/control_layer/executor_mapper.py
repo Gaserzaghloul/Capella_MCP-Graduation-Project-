@@ -53,7 +53,7 @@ TOOL_TO_JAVA_METHOD = {
     "allocate_functional_exchange": ("allocateFunctionalExchangeToComponentExchange", ["functional_exchange_name", "component_exchange_name"]),
     "transition_logical_actor_to_physical": ("transitionLogicalActorToPhysical", ["name"]),
     "refresh_diagram": ("refreshDiagram", ["name"]),
-    "validate_model": ("validateModel", []),
+    "validate_model": ("validateModel", ["layer"]),
 
     # Security-Scoped Model Cleanup
     "delete_orphaned_element": ("deleteOrphanedElement", ["element_name"]),

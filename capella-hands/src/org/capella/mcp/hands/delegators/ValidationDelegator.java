@@ -28,19 +28,35 @@ public class ValidationDelegator {
         }
     }
 
-    public String validateModel() {
+    public String validateModel(String layer) {
         try {
             Session session = SessionHelper.getActiveSession();
             if (session == null) return errorJson("No active session.");
 
-            EObject project = ModelHelper.findProject(session);
-            if (project == null) return errorJson("Capella Project root not found.");
+            EObject validationRoot = null;
+            org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
+            
+            if (layer == null || layer.isEmpty() || "WHOLE".equalsIgnoreCase(layer)) {
+                validationRoot = project;
+            } else if ("SA".equalsIgnoreCase(layer)) {
+                validationRoot = ModelHelper.findSystemAnalysis(project);
+            } else if ("LA".equalsIgnoreCase(layer)) {
+                validationRoot = ModelHelper.findLogicalArchitecture(project);
+            } else if ("PA".equalsIgnoreCase(layer)) {
+                validationRoot = ModelHelper.findPhysicalArchitecture(project);
+            } else {
+                return errorJson("Unknown layer: " + layer + ". Use SA, LA, PA, or WHOLE.");
+            }
+
+            if (validationRoot == null) {
+                return errorJson("Validation root for layer '" + layer + "' not found.");
+            }
 
             IBatchValidator validator = ModelValidationService.getInstance()
                     .newValidator(EvaluationMode.BATCH);
             validator.setIncludeLiveConstraints(true);
 
-            IStatus status = validator.validate(project);
+            IStatus status = validator.validate(validationRoot);
 
             if (status.isOK()) {
                 return "{\"status\":\"OK\",\"total\":0,\"errors\":0,\"warnings\":0,\"issues\":[]}";

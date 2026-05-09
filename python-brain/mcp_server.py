@@ -157,8 +157,17 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="validate_model",
-            description="Run Capella model validation rules.",
-            inputSchema={"type": "object", "properties": {}}
+            description="Run Capella model validation rules. Optionally scope to a specific layer (SA, LA, PA).",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "layer": {
+                        "type": "string",
+                        "description": "Optional: Scope validation to a layer ('SA', 'LA', 'PA' or 'WHOLE'). Default is WHOLE.",
+                        "enum": ["SA", "LA", "PA", "WHOLE"]
+                    }
+                }
+            }
         ),
         Tool(
             name="create_pab_diagram",
