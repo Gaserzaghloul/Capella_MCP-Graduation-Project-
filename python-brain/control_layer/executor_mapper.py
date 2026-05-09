@@ -55,6 +55,10 @@ TOOL_TO_JAVA_METHOD = {
     "refresh_diagram": ("refreshDiagram", ["name"]),
     "validate_model": ("validateModel", []),
 
+    # Security-Scoped Model Cleanup
+    "delete_orphaned_element": ("deleteOrphanedElement", ["element_name"]),
+    "mark_as_deprecated":      ("markAsDeprecated",      ["element_name"]),
+
     # NOTE: begin_batch, end_batch, force_end_batch are intercepted by the
     # ControlLayerEngine BEFORE reaching the Executor. No Java mapping needed.
 }

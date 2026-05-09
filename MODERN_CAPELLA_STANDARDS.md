@@ -55,4 +55,22 @@
 - **Naming Protocol**: Never append "1", "2", or "New" to diagram names. Use the project's standard names (e.g., "Heating LAB") to ensure the `refresh_diagram` tool can find and update the correct canvas.
 - **Visual Integrity**: The `refresh_diagram` tool is non-destructive. It will incrementally add new components to the diagram while preserving any manual positioning or layout work you have already performed.
 
+## 7. Security-Scoped Model Cleanup
+
+> [!CAUTION]
+> The LLM is granted LIMITED cleanup capability. The Java backend enforces all security rules — the LLM cannot override them.
+
+### Decision Tree (ALWAYS follow this order):
+1. **Uncertain?** → Use `mark_as_deprecated`. It is always safe.
+2. **Confirmed orphan (zero connections)?** → Use `delete_orphaned_element`.
+3. **Has any connections?** → The backend will BLOCK the delete. Remove connections first or use `mark_as_deprecated`.
+
+### Rules:
+- **Prefer Soft Delete**: Always prefer `mark_as_deprecated` over `delete_orphaned_element` when in doubt. It is non-destructive and reversible.
+- **Scan Before Cleanup**: ALWAYS call `get_model_elements` first to identify the exact name of the element to clean up. Never guess element names.
+- **Orphan Verification**: Before calling `delete_orphaned_element`, visually confirm in `get_model_elements` that the element has no exchanges, allocations, or realizations.
+- **Never Bulk Delete**: Do NOT call cleanup tools in a loop to mass-delete elements. Delete one element at a time and verify after each deletion.
+- **Deprecated Folder**: Elements moved to the "Deprecated" folder by `mark_as_deprecated` are visible in the Capella Project Explorer. A human engineer must review and permanently delete them.
+
+
 

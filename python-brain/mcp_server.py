@@ -503,6 +503,40 @@ async def list_tools() -> list[Tool]:
                 }
             }
         ),
+        # ── SECURITY-SCOPED MODEL CLEANUP ─────────────────────────────────
+        Tool(
+            name="delete_orphaned_element",
+            description=(
+                "[CLEANUP - RESTRICTED] Permanently deletes a named element ONLY if it is a "
+                "true orphan (zero functional exchanges, component exchanges, allocations, or "
+                "realizations). The Java backend enforces this — you cannot override it. "
+                "PREFER mark_as_deprecated when uncertain. Works across SA, LA, and PA layers."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "element_name": {"type": "string", "description": "[REQUIRED] Exact name of the orphaned element to delete"}
+                },
+                "required": ["element_name"]
+            }
+        ),
+        Tool(
+            name="mark_as_deprecated",
+            description=(
+                "[CLEANUP - SAFE] Soft-deletes an element by renaming it with a [DEPRECATED] "
+                "prefix and moving it to a 'Deprecated' sub-package inside its layer. "
+                "Nothing is permanently deleted — a human engineer can review and restore or "
+                "hard-delete from that folder. ALWAYS prefer this over delete_orphaned_element "
+                "when in doubt. Works across SA, LA, and PA layers."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "element_name": {"type": "string", "description": "[REQUIRED] Exact name of the element to mark as deprecated"}
+                },
+                "required": ["element_name"]
+            }
+        ),
         # ── STANDARDS & GUIDELINES ──────────────────────────────────────
         Tool(
             name="get_modeling_standards",

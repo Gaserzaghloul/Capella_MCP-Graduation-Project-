@@ -15,6 +15,7 @@ public class CapellaEntryPoint {
     private final DiagramDelegator diagramDelegator = new DiagramDelegator();
     private final TraceabilityDelegator traceabilityDelegator = new TraceabilityDelegator();
     private final ValidationDelegator validationDelegator = new ValidationDelegator();
+    private final ModelCleanupDelegator modelCleanupDelegator = new ModelCleanupDelegator();
 
     private interface DelegatorCall {
         String call();
@@ -516,5 +517,25 @@ public class CapellaEntryPoint {
 
     public String validateModel() {
         return timedExecute("validate_model", () -> validationDelegator.validateModel());
+    }
+
+    // ── Model Cleanup (Security-Scoped) ───────────────────────────────────────
+
+    /**
+     * Permanently deletes an element ONLY if it is an orphan (zero connections).
+     * The Java backend enforces this rule — the LLM cannot override it.
+     */
+    public String deleteOrphanedElement(String elementName) {
+        return timedExecute("delete_orphaned_element",
+            () -> modelCleanupDelegator.deleteOrphanedElement(elementName));
+    }
+
+    /**
+     * Soft-deletes an element by renaming it with a [DEPRECATED] prefix and
+     * moving it to a "Deprecated" sub-package. Never permanently destructive.
+     */
+    public String markAsDeprecated(String elementName) {
+        return timedExecute("mark_as_deprecated",
+            () -> modelCleanupDelegator.markAsDeprecated(elementName));
     }
 }

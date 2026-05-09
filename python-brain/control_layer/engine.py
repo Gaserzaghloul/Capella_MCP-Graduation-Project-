@@ -67,9 +67,13 @@ class ControlLayerEngine:
             "pa_work_started":               False,
             "pa_actors_transitioned":        False,
             "pa_links_created":              False,
+            "la_to_pa_done":                 False,   # True once LA→PA transition done
             "created_node_pcs":              set(),
             "created_behaviour_pcs":         set(),
             "deployed_behaviour_pcs":        set(),
+            "created_physical_functions":    set(),   # tracks PA functions to prevent duplicates
+            "allocated_logical_functions":   set(),   # tracks LA function ownership
+            "allocated_physical_functions":  set(),   # tracks PA function ownership
             # ── Safety counters (Medium Priority) ───────────────────────────
             "tool_call_counts":              {},      # {tool_name: int} call frequency tracker
             "consecutive_failures":          {},      # {tool_name: int} retry budget tracker
@@ -133,16 +137,31 @@ class ControlLayerEngine:
                 # SA→LA: unlock LA layer
                 self._session["la_work_started"] = True
             if "LA_TO_PA" in direction or "la_to_pa" in direction.lower():
-                # LA→PA: all Logical Components automatically become Behaviour PCs
+                # LA→PA: all Logical Components automatically become Behaviour PCs.
+                # CRITICAL: Physical Functions are also automatically created from Logical
+                # Functions during this transition. Register them as already existing so
+                # the AI cannot re-create them with create_physical_function.
+                self._session["la_to_pa_done"] = True
                 self._session["created_behaviour_pcs"].update(
                     self._session["created_logical_components"]
                 )
+                # Logical functions that were allocated also become PA functions.
+                # Track them to block duplicate creation attempts.
+                self._session["created_physical_functions"].update(
+                    self._session["allocated_system_functions"]
+                )
+        if tool_name in ("create_physical_function", "create_and_allocate_physical_function"):
+            fn = arguments.get("function_name") or arguments.get("name", "")
+            if fn: self._session["created_physical_functions"].add(fn)
+        if tool_name == "create_logical_component" and name: self._session["created_logical_components"].add(name)
         if tool_name == "create_component_exchange":
             self._session["la_exchanges_created"] = True
-        if tool_name == "create_logical_component" and name: self._session["created_logical_components"].add(name)
         if tool_name == "allocate_logical_function":
             comp = arguments.get("component_name", "")
+            fn = arguments.get("function_name", "")
             if comp: self._session["la_components_with_allocations"].add(comp)
+            if fn: self._session["allocated_logical_functions"].add(fn)
+
         # ── PA tracking ───────────────────────────────────────────────────────
         if tool_name in ("create_node_pc", "create_behaviour_node_pc",
                          "deploy_behavior_pc", "create_pa_hardware_module",
@@ -157,6 +176,9 @@ class ControlLayerEngine:
         if tool_name == "deploy_behavior_pc":
             bp = arguments.get("behavior_pc_name", "")
             if bp: self._session["deployed_behaviour_pcs"].add(bp)
+        if tool_name in ("allocate_physical_function", "create_and_allocate_physical_function"):
+            fn = arguments.get("function_name", "")
+            if fn: self._session["allocated_physical_functions"].add(fn)
 
     # ── BATCH VALIDATION HELPERS ─────────────────────────────────────────────
 
@@ -325,6 +347,13 @@ class ControlLayerEngine:
 
         if tool_name == "allocate_logical_function":
             comp = arguments.get("component_name", "")
+            fn = arguments.get("function_name", "")
+            if fn and fn in s["allocated_logical_functions"]:
+                return (
+                    f"PREREQUISITE NOT MET: Logical function '{fn}' is already allocated to a component. "
+                    f"Arcadia rules forbid double-allocation. If you need to move it, "
+                    f"the existing allocation must be removed first."
+                )
             if comp and s["created_logical_components"] and comp not in s["created_logical_components"]:
                 return (
                     f"PREREQUISITE NOT MET: Logical component '{comp}' was not created in this session. "
@@ -429,6 +458,16 @@ class ControlLayerEngine:
                     f"Call deploy_behavior_pc for each BEFORE creating physical links."
                 )
 
+        if tool_name in ("create_physical_function", "create_and_allocate_physical_function"):
+            fn = arguments.get("function_name") or arguments.get("name", "")
+            if fn and fn in s["created_physical_functions"]:
+                return (
+                    f"PREREQUISITE NOT MET: Physical function '{fn}' already exists — "
+                    f"it was {'created by the LA→PA transition' if s['la_to_pa_done'] else 'already created in this session'}. "
+                    f"Do NOT re-create it. Use allocate_physical_function(function_name='{fn}', component_name='<BehaviourPC>') "
+                    f"to assign it to a Behaviour PC instead."
+                )
+
         if tool_name == "create_physical_component":
             if s["pa_work_started"] or s["pa_actors_transitioned"]:
                 return (
@@ -514,8 +553,16 @@ class ControlLayerEngine:
                 return ("\n⟶ NEXT: Create logical components with create_logical_component, "
                         "then allocate functions to each with allocate_logical_function.")
             if "LA_TO_PA" in direction or "la_to_pa" in direction.lower():
-                return ("\n⟶ NEXT: Transition logical actors with transition_logical_actor_to_physical, "
-                        "then create Node PCs with create_node_pc.")
+                return (
+                    "\n⟶ NEXT: Transition logical actors with transition_logical_actor_to_physical, "
+                    "then create Node PCs with create_node_pc.\n"
+                    "⚠️  CRITICAL — PA Functions: The LA→PA transition already created Physical Functions "
+                    "from ALL your Logical Functions. Do NOT call create_physical_function or "
+                    "create_and_allocate_physical_function for functions that existed in the LA layer. "
+                    "Doing so will create DUPLICATE functions and cause Capella validation errors. "
+                    "Instead, use allocate_physical_function(function_name='<name>', component_name='<BehaviourPC>') "
+                    "to assign the already-existing PA functions to your Behaviour PCs."
+                )
 
         if tool_name == "create_logical_component":
             return (f"\n⟶ NEXT REQUIRED: allocate_logical_function("
