@@ -1,9 +1,9 @@
 # ============================================================
-# Capella MCP Bridge — Headless Docker Image
+# Capella MCP Bridge — Docker Image with noVNC GUI
 # ============================================================
 # PURPOSE: Run Capella + py4j MCP bridge as a network service.
-# Antigravity runs NATIVELY on your host and connects here
-# via the MCP config pointing to localhost:25333.
+# The Capella GUI is accessible via browser at http://localhost:6080
+# Antigravity / external agents connect via MCP on localhost:25333
 # ============================================================
 FROM ubuntu:22.04
 
@@ -21,8 +21,12 @@ RUN apt-get update && apt-get install -y \
     curl \
     git \
     netcat \
-    # Minimal X11 for Capella's SWT/GTK (headless via Xvfb)
+    # Virtual framebuffer + VNC server
     xvfb \
+    x11vnc \
+    # websockify (noVNC transport layer)
+    websockify \
+    # GTK / SWT dependencies for Capella
     libgtk-3-0 \
     libglu1-mesa \
     libnotify4 \
@@ -33,13 +37,18 @@ RUN apt-get update && apt-get install -y \
     libxext6 \
     libxrender1 \
     libxtst6 \
+    libxi6 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxfixes3 \
+    libxrandr2 \
     fonts-liberation \
+    dbus-x11 \
     && rm -rf /var/lib/apt/lists/*
 
+
+
 # 2. Install Capella
-# FIX: Stream-extract directly via pipe instead of downloading to /tmp first.
-# This avoids the "Bus error (core dumped)" caused by running out of memory
-# when tar tries to decompress a ~500MB file with limited Docker Desktop RAM.
 RUN mkdir -p /opt/capella && \
     wget -q --timeout=120 --tries=3 \
         "https://download.eclipse.org/capella/core/products/releases/6.1.0/capella-6.1.0.202303291413-linux-gtk-x86_64.tar.gz" \
@@ -56,7 +65,16 @@ RUN xvfb-run /opt/capella/capella -nosplash -consoleLog \
 # 4. Setup Python MCP brain
 WORKDIR /app
 COPY python-brain ./python-brain
+COPY MODERN_CAPELLA_STANDARDS.md ./MODERN_CAPELLA_STANDARDS.md
 RUN pip3 install --no-cache-dir -r python-brain/requirements.txt
+
+# Install full noVNC from GitHub (apt version is missing vnc.html)
+RUN mkdir -p /opt/novnc && \
+    wget -q "https://github.com/novnc/noVNC/archive/refs/tags/v1.4.0.tar.gz" \
+        -O /tmp/novnc.tar.gz && \
+    tar -xzf /tmp/novnc.tar.gz --strip-components=1 -C /opt/novnc && \
+    rm /tmp/novnc.tar.gz && \
+    ln -sf /opt/novnc/vnc.html /opt/novnc/index.html
 
 # 5. Copy startup script
 COPY docker/start.sh /start.sh
@@ -65,7 +83,10 @@ RUN chmod +x /start.sh
 RUN mkdir -p /app/workspace
 RUN chmod -R 777 /app
 
-# Expose the py4j MCP bridge port (Antigravity connects here from host)
-EXPOSE 25333
+# Expose ports:
+#   6080 = noVNC web browser UI (view Capella GUI here)
+#   5900 = raw VNC (optional, for VNC clients like RealVNC)
+#   25333 = py4j MCP bridge (external agents connect here)
+EXPOSE 6080 5900 25333
 
 CMD ["/start.sh"]
