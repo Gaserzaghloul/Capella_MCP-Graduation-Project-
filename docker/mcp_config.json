@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "capella": {
+      "command": "python3",
+      "args": ["/app/python-brain/mcp_server.py"],
+      "env": {
+        "PYTHONPATH": "/app/python-brain",
+        "PY4J_HOST": "localhost",
+        "PY4J_PORT": "25333"
+      }
+    }
+  }
+}
