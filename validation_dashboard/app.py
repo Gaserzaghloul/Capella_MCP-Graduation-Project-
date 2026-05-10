@@ -64,7 +64,7 @@ def run_validation():
         gateway = JavaGateway(gateway_parameters=GatewayParameters(port=25333))
         hands   = gateway.entry_point
 
-        raw = str(hands.validateModel())
+        raw = str(hands.validateModel(""))
 
         # timedExecute wraps the result: {"tool":..., "result": "<inner JSON>"}
         result_str = raw

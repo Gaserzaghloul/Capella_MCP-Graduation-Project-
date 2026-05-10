@@ -467,6 +467,27 @@ public class PhysicalArchitectureDelegator {
         return report.toString();
     }
 
+    /** Realizes a Logical Component into a Physical Component. */
+    public String realizeLogicalComponent(final String pcName, final String lcName) {
+        Session session = requireSession();
+        if (session == null) return "ERROR: No active session.";
+        return runPaCommand(session, "Realize Logical Component", (pa, result) -> {
+            org.polarsys.capella.core.data.pa.PhysicalComponent pc =
+                ModelHelper.findPhysicalComponentByName(pa, pcName);
+            org.polarsys.capella.core.data.la.LogicalArchitecture la =
+                ModelHelper.findLogicalArchitecture(ModelHelper.findProject(session));
+            if (pc == null) { result[0] = "ERROR: Physical Component '" + pcName + "' not found."; return; }
+            if (la == null) { result[0] = "ERROR: Logical Architecture not found."; return; }
+            
+            org.polarsys.capella.core.data.la.LogicalComponent lc =
+                ModelHelper.findLogicalComponentByName(la, lcName);
+            if (lc == null) { result[0] = "ERROR: Logical Component '" + lcName + "' not found."; return; }
+
+            addToEListIfPresent(pc, "realizedComponents", lc);
+            result[0] = "SUCCESS: Physical Component '" + pcName + "' realizes Logical Component '" + lcName + "'.";
+        });
+    }
+
     // ── Private utilities ─────────────────────────────────────────────────────
 
     /** Finds or creates the representing Part for a Physical Component. */

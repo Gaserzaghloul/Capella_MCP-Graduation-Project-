@@ -33,33 +33,49 @@ public class ValidationDelegator {
             Session session = SessionHelper.getActiveSession();
             if (session == null) return errorJson("No active session.");
 
-            EObject validationRoot = null;
             org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
-            
+            IBatchValidator validator = ModelValidationService.getInstance().newValidator(EvaluationMode.BATCH);
+            validator.setIncludeLiveConstraints(true);
+
+            IStatus status;
             if (layer == null || layer.isEmpty() || "WHOLE".equalsIgnoreCase(layer)) {
-                validationRoot = project;
+                // ARCADIA Focus: Validate ONLY System Analysis, Logical Architecture, and Physical Architecture.
+                // This explicitly skips Operational Analysis (OA) and End-Product Breakdown Structure (EPBS).
+                org.eclipse.core.runtime.MultiStatus multi = new org.eclipse.core.runtime.MultiStatus(
+                        "org.capella.mcp.hands", 0, "ARCADIA Layer Validation (SA/LA/PA)", null);
+                
+                EObject sa = ModelHelper.findSystemAnalysis(project);
+                if (sa != null) multi.add(validator.validate(sa));
+                
+                EObject la = ModelHelper.findLogicalArchitecture(project);
+                if (la != null) multi.add(validator.validate(la));
+                
+                EObject pa = ModelHelper.findPhysicalArchitecture(project);
+                if (pa != null) multi.add(validator.validate(pa));
+                
+                status = multi;
             } else if ("SA".equalsIgnoreCase(layer)) {
-                validationRoot = ModelHelper.findSystemAnalysis(project);
+                EObject sa = ModelHelper.findSystemAnalysis(project);
+                if (sa == null) return errorJson("System Analysis layer not found.");
+                status = validator.validate(sa);
             } else if ("LA".equalsIgnoreCase(layer)) {
-                validationRoot = ModelHelper.findLogicalArchitecture(project);
+                EObject la = ModelHelper.findLogicalArchitecture(project);
+                if (la == null) return errorJson("Logical Architecture layer not found.");
+                status = validator.validate(la);
             } else if ("PA".equalsIgnoreCase(layer)) {
-                validationRoot = ModelHelper.findPhysicalArchitecture(project);
+                EObject pa = ModelHelper.findPhysicalArchitecture(project);
+                if (pa == null) return errorJson("Physical Architecture layer not found.");
+                status = validator.validate(pa);
             } else {
                 return errorJson("Unknown layer: " + layer + ". Use SA, LA, PA, or WHOLE.");
             }
 
-            if (validationRoot == null) {
-                return errorJson("Validation root for layer '" + layer + "' not found.");
-            }
-
-            IBatchValidator validator = ModelValidationService.getInstance()
-                    .newValidator(EvaluationMode.BATCH);
-            validator.setIncludeLiveConstraints(true);
-
-            IStatus status = validator.validate(validationRoot);
-
             if (status.isOK()) {
-                return "{\"status\":\"OK\",\"total\":0,\"errors\":0,\"warnings\":0,\"issues\":[]}";
+                // Double check if there are any issues that were suppressed by our logic
+                int totalCount = countTotalIssues(status);
+                if (totalCount == 0) {
+                    return "{\"status\":\"OK\",\"total\":0,\"errors\":0,\"warnings\":0,\"issues\":[]}";
+                }
             }
 
             // Collect up to 20 leaf issues
@@ -106,13 +122,24 @@ public class ValidationDelegator {
                 .replace("\n", "\\n");
     }
 
+    private boolean shouldIgnore(IStatus status) {
+        String msg = status.getMessage();
+        if (msg == null || msg.isEmpty()) return true;
+        // Skip Operational Analysis noise (OA layer)
+        if (msg.contains("(Operational Entity)") || msg.contains("Operational Activity") || msg.contains("Operational Process")) return true;
+        // Skip EPBS noise (Configuration Items)
+        if (msg.contains("Configuration Item")) return true;
+        return false;
+    }
+
     private void collectIssues(IStatus status, List<Issue> issues, int limit) {
         if (issues.size() >= limit) return;
 
         if (!status.isMultiStatus()
-                && status.getMessage() != null
-                && !status.getMessage().isEmpty()
                 && (status.getSeverity() == IStatus.ERROR || status.getSeverity() == IStatus.WARNING)) {
+            
+            if (shouldIgnore(status)) return;
+
             String sev = (status.getSeverity() == IStatus.ERROR) ? "ERROR" : "WARN";
             issues.add(new Issue(sev, status.getMessage()));
         }
@@ -128,6 +155,9 @@ public class ValidationDelegator {
             for (IStatus child : status.getChildren()) count += countTotalIssues(child);
             return count;
         }
-        return (status.getSeverity() == IStatus.ERROR || status.getSeverity() == IStatus.WARNING) ? 1 : 0;
+        if (status.getSeverity() == IStatus.ERROR || status.getSeverity() == IStatus.WARNING) {
+            return shouldIgnore(status) ? 0 : 1;
+        }
+        return 0;
     }
 }

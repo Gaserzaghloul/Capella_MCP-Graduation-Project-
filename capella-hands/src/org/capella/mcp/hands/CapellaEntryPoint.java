@@ -430,6 +430,10 @@ public class CapellaEntryPoint {
         return timedExecute("list_physical_components", () -> physicalArchitectureDelegator.listPhysicalComponents());
     }
 
+    public String realizeLogicalComponent(String physicalComponentName, String logicalComponentName) {
+        return timedExecute("realize_logical_component", () -> physicalArchitectureDelegator.realizeLogicalComponent(physicalComponentName, logicalComponentName));
+    }
+
     // --- Interconnectivity ---
     public String createFunctionalExchange(String sourceFunctionName, String targetFunctionName, String exchangeName) {
         return timedExecute("create_functional_exchange", () -> interconnectivityDelegator.createFunctionalExchange(sourceFunctionName, targetFunctionName, exchangeName));
@@ -510,9 +514,21 @@ public class CapellaEntryPoint {
         return timedExecute("set_component_exchange_kind", () -> traceabilityDelegator.set_component_exchange_kind(exchangeName, kindLiteral));
     }
 
+    public String createMission(String name, String capabilityName) {
+        return timedExecute("create_mission", () -> traceabilityDelegator.create_mission(name, capabilityName));
+    }
+
+    public String createScenario(String capabilityName, String scenarioName) {
+        return timedExecute("create_scenario", () -> traceabilityDelegator.create_scenario(capabilityName, scenarioName));
+    }
+
     // --- High-level workflows ---
     public String setupSaLayer(String actors, String functions, String exchanges) {
         return timedExecute("setup_sa_layer", () -> systemEngineeringDelegator.setupSaLayer(actors, functions, exchanges));
+    }
+
+    public String validateModel() {
+        return validateModel("");
     }
 
     public String validateModel(String layer) {

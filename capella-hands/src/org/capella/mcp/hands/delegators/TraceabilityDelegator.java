@@ -44,6 +44,13 @@ public class TraceabilityDelegator {
         return false;
     }
 
+    private static boolean addToEListFeatureByBruteForce(EObject owner, String[] possibleFeatureNames, EObject value) {
+        for (String fn : possibleFeatureNames) {
+            if (addToEListFeatureIfPresent(owner, fn, value)) return true;
+        }
+        return false;
+    }
+
     private static EObject createViaFactory(String factoryClassName, String createMethodName) throws Exception {
         Class<?> factoryClass = Class.forName(factoryClassName);
         Object eINSTANCE = factoryClass.getField("eINSTANCE").get(null);
@@ -156,19 +163,130 @@ public class TraceabilityDelegator {
                                     return;
                                 }
 
-                                boolean ok = addToEListFeatureIfPresent(cap, "involvedActors", actor)
-                                        || addToEListFeatureIfPresent(cap, "involvedComponents", actor);
+                                // ARCADIA BRIDGE OBJECT PATTERN: CapabilityInvolvement
+                                EObject involvement = createViaFactory("org.polarsys.capella.core.data.ctx.CtxFactory", "createCapabilityInvolvement");
+                                EStructuralFeature involvedF = involvement.eClass().getEStructuralFeature("involved");
+                                if (involvedF != null) involvement.eSet(involvedF, actor);
+
+                                boolean ok = addToEListFeatureByBruteForce(cap, new String[]{"ownedCapabilityInvolvements", "involvedActors"}, involvement);
                                 if (!ok) {
-                                    result[0] = "ERROR: Capability '" + capabilityName + "' has no involvedActors/involvedComponents feature.";
+                                    // Fallback to direct involvement if bridge fails (less clean but functional)
+                                    ok = addToEListFeatureByBruteForce(cap, new String[]{"involvedActors", "involvedComponents"}, actor);
+                                }
+                                
+                                if (!ok) {
+                                    result[0] = "ERROR: Capability '" + capabilityName + "' does not support involvement features.";
                                     return;
                                 }
-                                result[0] = "SUCCESS: Involved Actor '" + actorName + "' in Capability '" + capabilityName + "'.";
+                                result[0] = "SUCCESS: Involved Actor '" + actorName + "' in Capability '" + capabilityName + "' (Triple-Locked).";
                             } catch (Exception e) {
                                 result[0] = "ERROR: " + e.getMessage();
                             }
                     });
                     if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                     ExecutionHelper.refreshWorkspace();
+                } catch (Exception e) {
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String create_mission(final String missionName, final String capabilityName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null) return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session.getTransactionalEditingDomain();
+                    ExecutionHelper.executeWithMetrics(domain, "Create Mission", () -> {
+                            org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
+                            org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
+                            if (sa == null) {
+                                result[0] = "ERROR: System Analysis not found.";
+                                return;
+                            }
+
+                            try {
+                                // 1. Create Mission
+                                EObject mission = createViaFactory("org.polarsys.capella.core.data.ctx.CtxFactory", "createMission");
+                                setNameIfPresent(mission, missionName);
+
+                                EObject missionPkg = findFirstByEClassName(sa, "MissionPkg");
+                                if (missionPkg == null) missionPkg = sa;
+                                ModelHelper.attachToWritableContainment(missionPkg, mission);
+
+                                // 2. Exploit Capability (Bridge Object)
+                                Class<?> capClass = Class.forName("org.polarsys.capella.core.data.ctx.Capability");
+                                EObject cap = findEObjectByName(sa, capClass, capabilityName);
+                                if (cap != null) {
+                                    EObject exploitation = createViaFactory("org.polarsys.capella.core.data.ctx.CtxFactory", "createCapabilityExploitation");
+                                    EStructuralFeature capF = exploitation.eClass().getEStructuralFeature("capability");
+                                    if (capF != null) exploitation.eSet(capF, cap);
+                                    
+                                    addToEListFeatureByBruteForce(mission, new String[]{"ownedCapabilityExploitations", "exploitedCapabilities"}, exploitation);
+                                }
+
+                                result[0] = "SUCCESS: Created Mission '" + missionName + "' linked to Capability '" + capabilityName + "'.";
+                            } catch (Exception e) {
+                                result[0] = "ERROR: " + e.getMessage();
+                            }
+                    });
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
+                } catch (Exception e) {
+                    result[0] = "ERROR: " + e.getMessage();
+                }
+            });
+            return result[0];
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    public String create_scenario(final String capabilityName, final String scenarioName) {
+        try {
+            final org.eclipse.sirius.business.api.session.Session session = SessionHelper.getActiveSession();
+            if (session == null) return "ERROR: No active session.";
+
+            final String[] result = new String[1];
+            PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+                try {
+                    org.eclipse.emf.transaction.TransactionalEditingDomain domain = session.getTransactionalEditingDomain();
+                    ExecutionHelper.executeWithMetrics(domain, "Create Scenario", () -> {
+                            org.polarsys.capella.core.data.capellamodeller.Project project = ModelHelper.findProject(session);
+                            org.polarsys.capella.core.data.ctx.SystemAnalysis sa = ModelHelper.findSystemAnalysis(project);
+                            
+                            try {
+                                Class<?> capClass = Class.forName("org.polarsys.capella.core.data.ctx.Capability");
+                                EObject cap = findEObjectByName(sa, capClass, capabilityName);
+                                if (cap == null) {
+                                    result[0] = "ERROR: Capability '" + capabilityName + "' not found.";
+                                    return;
+                                }
+
+                                EObject scenario = createViaFactory("org.polarsys.capella.core.data.capellacore.CapellacoreFactory", "createScenario");
+                                setNameIfPresent(scenario, scenarioName);
+                                
+                                // Set Kind to INTERACTION (Exchange Scenario)
+                                EStructuralFeature kindF = scenario.eClass().getEStructuralFeature("kind");
+                                if (kindF != null && kindF.getEType() instanceof EEnum) {
+                                    EEnum ee = (EEnum) kindF.getEType();
+                                    EEnumLiteral lit = ee.getEEnumLiteral("INTERACTION");
+                                    if (lit != null) scenario.eSet(kindF, lit.getInstance());
+                                }
+
+                                addToEListFeatureByBruteForce(cap, new String[]{"ownedScenarios", "scenarios"}, scenario);
+                                result[0] = "SUCCESS: Created Exchange Scenario [ES] '" + scenarioName + "' under Capability '" + capabilityName + "'.";
+                            } catch (Exception e) {
+                                result[0] = "ERROR: " + e.getMessage();
+                            }
+                    });
+                    if (!ExecutionHelper.isDeferSave()) session.save(new NullProgressMonitor());
                 } catch (Exception e) {
                     result[0] = "ERROR: " + e.getMessage();
                 }

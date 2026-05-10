@@ -74,6 +74,7 @@ class ControlLayerEngine:
             "created_physical_functions":    set(),   # tracks PA functions to prevent duplicates
             "allocated_logical_functions":   set(),   # tracks LA function ownership
             "allocated_physical_functions":  set(),   # tracks PA function ownership
+            "created_realizations":          set(),   # tracks Node -> LC realizations
             # ── Safety counters (Medium Priority) ───────────────────────────
             "tool_call_counts":              {},      # {tool_name: int} call frequency tracker
             "consecutive_failures":          {},      # {tool_name: int} retry budget tracker
@@ -179,6 +180,10 @@ class ControlLayerEngine:
         if tool_name in ("allocate_physical_function", "create_and_allocate_physical_function"):
             fn = arguments.get("function_name", "")
             if fn: self._session["allocated_physical_functions"].add(fn)
+        if tool_name == "realize_logical_component":
+            pc = arguments.get("physical_component_name", "")
+            lc = arguments.get("logical_component_name", "")
+            if pc and lc: self._session["created_realizations"].add(f"{pc}->{lc}")
 
     # ── BATCH VALIDATION HELPERS ─────────────────────────────────────────────
 
@@ -476,6 +481,16 @@ class ControlLayerEngine:
                     "and create_behaviour_node_pc for software inside a node. "
                     "Using create_physical_component here causes duplicate port name conflicts in Capella."
                 )
+
+        if tool_name == "realize_logical_component":
+            pc = arguments.get("physical_component_name", "")
+            lc = arguments.get("logical_component_name", "")
+            if f"{pc}->{lc}" in s["created_realizations"]:
+                return f"PREREQUISITE NOT MET: Realization '{pc} -> {lc}' already exists."
+            if pc and s["created_node_pcs"] and s["created_behaviour_pcs"] and pc not in s["created_node_pcs"] and pc not in s["created_behaviour_pcs"]:
+                return f"PREREQUISITE NOT MET: Physical component '{pc}' was not created in this session."
+            if lc and s["created_logical_components"] and lc not in s["created_logical_components"]:
+                return f"PREREQUISITE NOT MET: Logical component '{lc}' was not created in this session."
 
         if tool_name == "create_pab_diagram":
             if not s["pa_work_started"]:

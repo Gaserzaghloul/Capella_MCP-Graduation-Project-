@@ -21,6 +21,8 @@ TOOL_TO_JAVA_METHOD = {
     "create_sab_diagram": ("createSabDiagram", ["name", "target_component_names"]),
     "create_capability": ("createCapability", ["name"]),
     "involve_actor_in_capability": ("involveActorInCapability", ["capability_name", "actor_name"]),
+    "create_mission": ("createMission", ["name", "capabilityName"]),
+    "create_scenario": ("createScenario", ["capabilityName", "scenarioName"]),
     
     # LA Layer
     "create_logical_component": ("createLogicalComponent", ["name"]),
@@ -44,6 +46,7 @@ TOOL_TO_JAVA_METHOD = {
     "create_physical_link": ("createPhysicalLink", ["source_node_name", "target_node_name", "name"]),
     "create_and_allocate_physical_function": ("createAndAllocatePhysicalFunction", ["function_name", "component_name"]),
     "create_pa_hardware_module": ("createPaHardwareModule", ["diagram_name", "node_name", "behaviour_name", "parent_node_name"]),
+    "realize_logical_component": ("realizeLogicalComponent", ["physical_component_name", "logical_component_name"]),
     
     # Cross cutting
     "create_functional_exchange": ("createFunctionalExchange", ["source_function_name", "target_function_name", "name"]),

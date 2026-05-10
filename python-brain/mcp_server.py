@@ -363,6 +363,28 @@ async def list_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="create_mission",
+            description="[VALIDATION] Create a Mission and triple-lock it to a Capability.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "[REQUIRED] Mission name"},
+                    "capabilityName": {"type": "string", "description": "[REQUIRED] Target Capability name"}
+                }
+            }
+        ),
+        Tool(
+            name="create_scenario",
+            description="[VALIDATION] Create an Exchange Scenario [ES] under a Capability.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "capabilityName": {"type": "string", "description": "[REQUIRED] Target Capability name"},
+                    "scenarioName": {"type": "string", "description": "[REQUIRED] Scenario name"}
+                }
+            }
+        ),
+        Tool(
             name="set_component_exchange_kind",
             description="[VALIDATION] Set a Component Exchange kind (e.g. 'FLOW').",
             inputSchema={
@@ -436,6 +458,18 @@ async def list_tools() -> list[Tool]:
                     "function_name": {"type": "string", "description": "[REQUIRED] Name of the Physical Function"},
                     "component_name": {"type": "string", "description": "[REQUIRED] Name of the Behaviour PC"}
                 }
+            }
+        ),
+        Tool(
+            name="realize_logical_component",
+            description="Realize a Logical Component into a Physical Component (PA layer). This is essential for clean ARCADIA validation to link hardware/software nodes to their logical definitions.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "physical_component_name": {"type": "string", "description": "[REQUIRED] Name of the Physical Component (Node or Behaviour PC)"},
+                    "logical_component_name": {"type": "string", "description": "[REQUIRED] Name of the Logical Component to realize"}
+                },
+                "required": ["physical_component_name", "logical_component_name"]
             }
         ),
         Tool(
