@@ -1,0 +1,391 @@
+% Document formatted according to academic requirements:
+% Font sizes: Main title 14pt, Subtitles 12pt, Main text 12pt, Captions 10pt
+% Spacing: 12pt before, 6pt after paragraphs, single spacing
+\documentclass[11pt]{article}
+\usepackage[a4paper, margin=2.5cm, footskip=1.5cm]{geometry}
+\usepackage{longtable}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes, calc}
+\usepackage{pdflscape}
+
+% Paragraph spacing: 12pt before, 6pt after
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{1em}
+\usepackage{array}
+
+% ====== SECTIONING SETUP (MUST BE BEFORE hyperref) ======
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{4}
+
+\usepackage{titlesec}
+
+% Level 1: \section (Chapter Style - Centered)
+\titleformat{\section}
+  {\normalfont\Large\bfseries\color{black}\centering}
+  {Chapter~\thesection}{1em}{}
+
+% Level 2: \subsection
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{black}}
+  {\thesubsection}{1em}{}
+
+% Level 3: \subsubsection
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{black}}
+  {\thesubsubsection}{1em}{}
+
+% Level 4: \subsubsubsection (x.x.x.x numbering)
+\titleclass{\subsubsubsection}{straight}[\subsubsection]
+\newcounter{subsubsubsection}[subsubsection]
+\renewcommand\thesubsubsubsection{\thesubsubsection.\arabic{subsubsubsection}}
+
+\titleformat{\subsubsubsection}
+  {\normalfont\small\bfseries\color{black}}
+  {\thesubsubsubsection}{1em}{}
+
+% Section spacing: 12pt before, 6pt after (for all levels)
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titlespacing*{\subsection}{0pt}{12pt}{6pt}
+\titlespacing*{\subsubsection}{0pt}{12pt}{6pt}
+\titlespacing*{\subsubsubsection}{0pt}{12pt}{6pt}
+
+% ====== TOC Setup for Chapter Style ======
+\usepackage[titles]{tocloft}
+\renewcommand{\cftsecpresnum}{Chapter~}
+\addtolength{\cftsecnumwidth}{5.5em}
+
+% TOC Setup for subsubsubsection
+\makeatletter
+\newcommand{\l@subsubsubsection}{\@dottedtocline{4}{7em}{4em}}
+\makeatother
+
+\makeatletter
+\providecommand*{\toclevel@subsubsubsection}{4}
+\makeatother
+
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{4}
+
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{trees}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{colortbl}
+\usepackage{enumitem}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{siunitx}
+\usepackage{float}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\setlength{\arrayrulewidth}{0.5pt}
+\arrayrulecolor{black}
+
+\setlist[itemize]{leftmargin=2em, itemsep=2pt, parsep=0pt, topsep=2pt}
+\setlist[enumerate]{leftmargin=2em, itemsep=2pt, parsep=0pt, topsep=2pt}
+
+\renewcommand{\arraystretch}{1.3}
+
+% Color definitions
+\definecolor{headercolor}{RGB}{54, 69, 79}
+\definecolor{altrow}{RGB}{248, 249, 250}
+\definecolor{accentcolor}{RGB}{108, 117, 125}
+\definecolor{headerblue}{RGB}{41, 128, 185}
+\definecolor{lightgray}{RGB}{245, 245, 245}
+\definecolor{mydarkgreen}{RGB}{0,125,0}
+
+% Code listing style
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{blue}\bfseries,
+    stringstyle=\color{red},
+    commentstyle=\color{green!50!black},
+    numbers=left,
+    showstringspaces=false,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    backgroundcolor=\color{gray!10},
+    frame=single,
+    breaklines=true,
+    captionpos=b,
+    tabsize=4
+}
+
+\usepackage[
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black,
+    pdfborder={0 0 0}
+]{hyperref}
+\usepackage{float}
+\usepackage{pdflscape}
+\setlength{\headheight}{5pt}
+\usepackage{graphicx}
+
+\title{Graduation Project 2 -- Spring 2026\\
+Capella-MCP: Unified Model Construction and Arcadia Methodology Copilot\\
+Project Documentation}
+
+\author{
+  Presented to: Dr. Watheq ElKharashi \\
+  Eng. Mostafa Amr -- Eng. Kerolos Khalil \\
+  Sponsored by: Siemens EDA
+}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{center}
+    \begin{minipage}{0.45\textwidth}
+        \centering
+        \includegraphics[width=1\textwidth]{180207 ASU-Logo-4000.png}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{image-removebg-preview.png}
+    \end{minipage}
+    \vspace{1cm}
+\end{center}
+
+\begin{table}[htp]
+\begin{center}
+\textbf{Team Members}
+\vspace{10pt}
+\begin{tabular}{|c|c|}
+\hline
+\textbf{ID} & \textbf{Team Member} \\
+\hline
+21P0180 & Patrick Ramez Eskander Bolous \\
+\hline
+21P0173 & Monica Hany Makram Derias \\
+\hline
+21P0254 & Mohamed Hossam Abdelalim \\
+\hline
+21P0052 & Gaser Zaghloul Hassan \\
+\hline
+2100497  & Mennatalla Mohamed Samir \\
+\hline
+21P0113 & Adel Mohamed Adel \\
+\hline
+21P0349 & Mostafa Hassan Mohamed \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\pagebreak
+\setcounter{page}{1}
+
+% =========================
+% Declaration Page
+% =========================
+\begin{center}
+    {\fontsize{14}{16}\selectfont \textsc{Declaration}}
+\end{center}
+\vspace{1cm}
+
+We hereby certify that this Project submitted as part of our partial fulfilment of BSc in \textbf{Computer Engineering and Software Systems Program} is entirely our own work, that we have exercised reasonable care to ensure its originality, and does not to the best of our knowledge breach any copyrighted materials, and have not been taken from the work of others and to the extent that such work has been cited and acknowledged within the text of our/my work.
+
+\vspace{1.5cm}
+\textbf{\textit{Signed: by all students}}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|m{0.45\textwidth}|>{\centering\arraybackslash}m{0.45\textwidth}|}
+\hline
+\rule[-1.0cm]{0pt}{2.0cm} Adel Mohamed Adel & \raisebox{-0.5\height}{\includegraphics[height=1.5cm]{Signatures/Adel_Signature.jpeg}} \\ \hline
+\rule[-1.0cm]{0pt}{2.0cm} Gaser Zaghloul Hassan & \raisebox{-0.5\height}{\includegraphics[height=1.5cm]{Signatures/Gaser_Signature.jpeg}} \\ \hline
+\rule[-1.0cm]{0pt}{2.0cm} Mennatalla Mohamed Samir & \raisebox{-0.5\height}{\includegraphics[height=1.5cm]{Signatures/Mennatallah_Signature.jpeg}} \\ \hline
+\rule[-1.0cm]{0pt}{2.0cm} Mohamed Hossam Abdelalim & \raisebox{-0.5\height}{\includegraphics[height=1.5cm]{Signatures/Hossam_Signature.jpeg}} \\ \hline
+\rule[-1.0cm]{0pt}{2.0cm} Monica Hany Makram Derias & \raisebox{-0.5\height}{\includegraphics[height=1.5cm]{Signatures/Monica_Signature.jpeg}} \\ \hline
+\rule[-1.0cm]{0pt}{2.0cm} Mostafa Hassan Mohamed & \raisebox{-0.5\height}{\includegraphics[height=1.5cm]{Signatures/Mostafa_Signature.jpeg}} \\ \hline
+\rule[-1.0cm]{0pt}{2.0cm} Patrick Ramez Eskander Bolous & \raisebox{-0.5\height}{\includegraphics[height=1.5cm]{Signatures/Patrick_Signature.jpeg}} \\ \hline
+\end{tabular}
+\end{table}
+
+\vspace{0.5cm}
+\textbf{Date:} \hspace{2cm} / \hspace{0.5cm} / 2026.
+
+\newpage
+
+% =========================
+% Abstract
+% =========================
+\begin{center}
+{\fontsize{14}{16}\selectfont\bfseries Abstract}
+\end{center}
+\addcontentsline{toc}{section}{Abstract}
+\vspace{0.2cm}
+
+\newpage
+
+% =========================
+% Acknowledgment Page
+% =========================
+\begin{center}
+    {\fontsize{14}{16}\selectfont \textbf{Acknowledgment}}
+\end{center}
+\vspace{1cm}
+
+\newpage
+
+% =========================
+% Table of Contents
+% =========================
+\tableofcontents
+\newpage
+
+% =========================
+% List of Figures
+% =========================
+\listoffigures
+\addcontentsline{toc}{section}{List of Figures}
+\newpage
+
+% =========================
+% List of Tables
+% =========================
+\listoftables
+\addcontentsline{toc}{section}{List of Tables}
+\newpage
+
+% =========================
+% List of Abbreviations
+% =========================
+\section*{List of Abbreviations}
+\addcontentsline{toc}{section}{List of Abbreviations}
+
+\begin{longtable}{|c|p{0.7\textwidth}|}
+\hline
+\textbf{Abbreviation} & \textbf{Full Term} \\ \hline
+\endfirsthead
+\hline
+\textbf{Abbreviation} & \textbf{Full Term} \\ \hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+% Add abbreviations here as: \textbf{XXX} & Full Term \\ \hline
+\end{longtable}
+\setcounter{table}{0}
+
+\newpage
+
+% =========================
+% Chapter 1: Introduction
+% =========================
+\section{Introduction}
+
+\subsection{Problem Statement}
+
+\subsection{Project Objectives}
+
+\subsection{Background}
+
+\newpage
+
+% =========================
+% Chapter 2: Literature Review
+% =========================
+\section{Literature Review}
+
+\subsection{Related Work}
+
+\subsection{Foundational Literature}
+
+\newpage
+
+% =========================
+% Chapter 3: Solution Architecture
+% =========================
+\section{Solution Architecture}
+
+\subsection{System Overview}
+
+\subsection{Model Context Protocol (MCP) Server Integration}
+
+\subsection{Arcadia Methodology \& Modeling Governance}
+
+\subsection{Capella / Sirius Bridge Interface}
+
+\subsection{Security and Sandbox Execution}
+
+\newpage
+
+% =========================
+% Chapter 4: Software Requirements Specification (SRS)
+% =========================
+\section{Software Requirements Specification (SRS)}
+
+\subsection{Scope}
+
+\subsection{Functional Requirements}
+
+\subsection{Non-Functional Requirements}
+
+\subsection{Use Cases}
+
+\newpage
+
+% =========================
+% Chapter 5: Prototype Results
+% =========================
+\section{Prototype Results}
+
+\subsection{Unified Modeling Interface}
+
+\subsection{Methodology Validation Output}
+
+\subsection{Performance Benchmarks}
+
+\newpage
+
+% =========================
+% Chapter 6: Conclusions
+% =========================
+\section{Conclusions}
+
+\newpage
+
+% =========================
+% Glossary of Terms
+% =========================
+\section{Glossary of Terms}
+\label{sec:glossary}
+
+% Glossary entries will be added here.
+
+\newpage
+
+% =========================
+% Appendices
+% =========================
+\section{Appendices}
+\label{sec:appendices}
+
+% Add appendix subsections here.
+
+\newpage
+
+% =========================
+% References
+% =========================
+\addcontentsline{toc}{section}{References}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+% References will be populated as citations are added to references.bib
+
+\end{document}
