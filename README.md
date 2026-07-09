@@ -5,6 +5,16 @@
 [![Python](https://img.shields.io/badge/Python-3.10+-yellow?style=for-the-badge&logo=python)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-Ready-brightgreen?style=for-the-badge)](https://modelcontextprotocol.io/)
 
+
+> [!IMPORTANT]
+> #  Official Project Website
+>
+> ###  https://capella-mcp-copilot-gp.web.app/#team
+>
+> Explore the project architecture, documentation, demonstrations, implementation details, and meet the engineering team behind Capella MCP.
+
+---
+
 ## Executive Summary
 
 The Capella Model Context Protocol (MCP) is a next-generation, end-to-end automation platform designed for Model-Based Systems Engineering (MBSE). Functioning as an AI-native bridge, this system connects Large Language Models (LLMs) directly to the Eclipse Capella MBSE environment via a structured Model Context Protocol interface. 
